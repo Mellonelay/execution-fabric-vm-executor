@@ -1,0 +1,34 @@
+{
+  "events.ndjson": {
+    "bytes": 5520,
+    "event_types": {
+      "UNKNOWN": 22
+    }
+  },
+  "exit_code": 124,
+  "failure_class": "timeout",
+  "recovery_hint": "retry_same_adapter",
+  "result_exists": true,
+  "salvage_report_path": "/tmp/ef-serf-corrected-smoke-out-hnqqyl/out/salvage.md",
+  "smoke_out": "/tmp/ef-serf-corrected-smoke-out-hnqqyl",
+  "status": "failed",
+  "stdout.txt": {
+    "bytes": 0,
+    "first_20_lines": ""
+  },
+  "telemetry.ndjson": {
+    "bytes": 1360,
+    "event_types": {
+      "artifact_recorded": 1,
+      "envelope_loaded": 1,
+      "policy_decision": 7,
+      "prompt_rendered": 1,
+      "run_completed": 1,
+      "run_started": 1,
+      "salvage_recorded": 1,
+      "serf_detected": 1,
+      "serf_invocation_selected": 1
+    }
+  },
+  "telemetry_path": "/tmp/ef-serf-corrected-smoke-out-hnqqyl/out/telemetry.ndjson"
+}

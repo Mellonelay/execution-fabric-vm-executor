@@ -1,0 +1,46 @@
+## files
+- serf-adapter/bin/serf-adapter.sh
+- serf-adapter/bin/ef-serf-local-wrapper.sh
+- serf-adapter/verification/integration-wrapper-test.sh
+- serf-adapter/verification/smoke-test.sh
+- serf-adapter/README.md
+- serf-adapter/EF_SERF_ADAPTER_INTEGRATION_SPEC.md
+- serf-adapter/reports/PHASE2_LOCAL_WRAPPER_REPORT.md
+- serf-adapter/reports/FINAL_SERF_ONE_SHOT_COMPLETION_REPORT.md
+
+## json schemas / examples
+- validated via python3 json.load on all Serf schema and example files
+
+## bash syntax
+- serf-adapter/bin/serf-adapter.sh: PASS
+- serf-adapter/bin/ef-serf-local-wrapper.sh: PASS
+- serf-adapter/bin/graphify-smart-retrieval.sh: PASS
+- serf-adapter/verification/smoke-test.sh: PASS
+- serf-adapter/verification/integration-wrapper-test.sh: PASS
+
+## smoke
+- serf-adapter/verification/smoke-test.sh: PASS
+- corrected bounded temp-repo smoke: result.envelope.json emitted, status=failed, exit_code=124, failure_class=timeout
+
+## wrapper integration
+- dry-run wrapper: PASS
+- real-smoke wrapper: BLOCKED when no Gemini/OpenAI model key was present
+- worker hash unchanged: TRUE
+- vm executor hash unchanged: TRUE
+
+## serf
+- command -v serf: /usr/local/bin/serf
+- serf --help: provider/model CLI present, stdin prompt supported, --dir, --state-dir, --max-rounds, --verbose present
+- launch-check --json --models: google provider path resolved when a temp providers.toml exposed one; otherwise only ollama diagnostics surfaced
+
+## env diagnostics presence only
+- serf_env_file_loaded: true
+- serf_model_present: true
+- gemini_api_key_present: true
+- google_api_key_present: true
+- serf_present: true
+
+## worker static
+- node --check index.js: PASS
+- npm run ef:verify-local: PASS
+- npx wrangler deploy --dry-run: PASS

@@ -16,6 +16,7 @@ fi
 job_envelope=""
 dry_run=false
 no_serf=false
+diagnose_env=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -29,6 +30,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --no-serf)
       no_serf=true
+      shift
+      ;;
+    --diagnose-env)
+      diagnose_env=true
       shift
       ;;
     *)
@@ -82,8 +87,10 @@ load_serf_env() {
   done
 
   if [[ -z "${SERF_MODEL:-}" && -n "${GEMINI_API_KEY:-}" ]]; then
-    SERF_MODEL="google/gemini-2.5-pro"
-    export SERF_MODEL
+    if [[ "${EF_SERF_ALLOW_GEMINI_DEFAULT:-0}" == "1" ]]; then
+      SERF_MODEL="google/gemini-2.5-pro"
+      export SERF_MODEL
+    fi
   fi
 
   if [[ -z "${GOOGLE_API_KEY:-}" && -n "${GEMINI_API_KEY:-}" ]]; then
@@ -154,6 +161,19 @@ PY
   return 0
 }
 
+diagnose_env_only() {
+  local serf_present=false
+  if command -v serf >/dev/null 2>&1; then
+    serf_present=true
+  fi
+  load_serf_env
+  local env_loaded=false
+  if [[ -n "${SERF_ENV_FILE_LOADED:-}" ]]; then
+    env_loaded=true
+  fi
+  printf '%s\n' "{\"ok\":true,\"serf_env_file_loaded\":${env_loaded},\"serf_model_present\":$(if [[ -n \"${SERF_MODEL:-}\" ]]; then echo true; else echo false; fi),\"gemini_api_key_present\":$(if [[ -n \"${GEMINI_API_KEY:-}\" ]]; then echo true; else echo false; fi),\"google_api_key_present\":$(if [[ -n \"${GOOGLE_API_KEY:-}\" ]]; then echo true; else echo false; fi),\"serf_present\":${serf_present}}"
+}
+
 manifest_hash_for_dir() {
   python3 - "$1" <<'PY'
 import hashlib, pathlib, sys
@@ -182,12 +202,42 @@ mkdir -p "$repo_root/.serf/sessions"
 
 load_serf_env
 
+if [[ "$diagnose_env" == true ]]; then
+  diagnose_env_only
+  exit 0
+fi
+
 serf_max_rounds="${SERF_MAX_ROUNDS:-}"
 if [[ -z "$serf_max_rounds" ]]; then
   serf_max_rounds="$(python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); print(data.get("constraints", {}).get("max_turns", 3))' "$job_envelope")"
 fi
+serf_round_cap="${EF_SERF_MAX_ROUNDS_CAP:-3}"
+if ! [[ "$serf_round_cap" =~ ^[0-9]+$ ]]; then
+  serf_round_cap=3
+fi
+if [[ "$serf_round_cap" -gt 20 && -z "${EF_SERF_MAX_ROUNDS_CAP:-}" ]]; then
+  serf_round_cap=20
+fi
+if [[ "$serf_max_rounds" =~ ^[0-9]+$ ]]; then
+  if [[ "$serf_max_rounds" -gt "$serf_round_cap" ]]; then
+    serf_max_rounds="$serf_round_cap"
+  fi
+else
+  serf_max_rounds="$serf_round_cap"
+fi
 serf_state_dir="$out_dir/serf-state"
 mkdir -p "$serf_state_dir"
+
+serf_timeout_seconds="${SERF_TIMEOUT_SECONDS:-}"
+if [[ -z "$serf_timeout_seconds" ]]; then
+  serf_timeout_seconds="$(python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); print(data.get("constraints", {}).get("timeout_seconds", 120))' "$job_envelope")"
+fi
+if ! [[ "$serf_timeout_seconds" =~ ^[0-9]+$ ]]; then
+  serf_timeout_seconds=120
+fi
+if [[ "$serf_timeout_seconds" -lt 1 ]]; then
+  serf_timeout_seconds=1
+fi
 
 echo "{\"event\":\"run_started\",\"job_id\":\"$job_id\",\"step_id\":\"$step_id\",\"run_nonce\":\"$run_nonce\"}" >> "$telemetry_path"
 echo "{\"event\":\"envelope_loaded\",\"job_id\":\"$job_id\",\"step_id\":\"$step_id\",\"run_nonce\":\"$run_nonce\"}" >> "$telemetry_path"
@@ -271,12 +321,48 @@ EOF
   stderr_sha="none"
 else
   echo "{\"event\":\"serf_invocation_selected\",\"mode\":\"stdin_prompt\"}" >> "$telemetry_path"
-  cat "$compiled_prompt_path" | serf --model "$serf_model" --dir "$repo_root" --state-dir "$serf_state_dir" --max-rounds "$serf_max_rounds" --verbose >"$stdout_path" 2>"$events_path" || exit_code=$?
+  if command -v timeout >/dev/null 2>&1; then
+    timeout_cmd=(timeout -k 5s "$serf_timeout_seconds")
+  else
+    timeout_cmd=()
+  fi
+  serf_cmd="cat $(printf '%q' "$compiled_prompt_path") | serf --model $(printf '%q' "$serf_model") --dir $(printf '%q' "$repo_root") --state-dir $(printf '%q' "$serf_state_dir") --max-rounds $(printf '%q' "$serf_max_rounds") --verbose >$(printf '%q' "$stdout_path") 2>$(printf '%q' "$events_path")"
+  if [[ ${#timeout_cmd[@]} -gt 0 ]]; then
+    "${timeout_cmd[@]}" bash -lc "$serf_cmd" || exit_code=$?
+  else
+    bash -lc "$serf_cmd" || exit_code=$?
+  fi
   if [[ $exit_code -ne 0 ]]; then
     serf_status="failed"
-    error_failure_class="serf_cli_failure"
-    error_message="serf exited with a non-zero status."
-    error_recovery_hint="inspect_manually"
+    if [[ $exit_code -eq 124 || $exit_code -eq 137 ]]; then
+      error_failure_class="timeout"
+      error_message="serf exceeded the configured timeout."
+      error_recovery_hint="retry_same_adapter"
+    elif grep -qiE 'context canceled|session_end.*interrupted' "$events_path" 2>/dev/null; then
+      error_failure_class="serf_tool_runtime_error"
+      error_message="serf execution was canceled or interrupted."
+      error_recovery_hint="retry_same_adapter"
+    elif grep -qiE 'unknown instance|configured instances are' "$events_path" 2>/dev/null; then
+      error_failure_class="provider_config_shape_error"
+      error_message="serf launch-check or invocation reported an unsupported provider instance."
+      error_recovery_hint="inspect_manually"
+    elif grep -qiE 'output schema|schema.*invalid|json schema' "$events_path" 2>/dev/null; then
+      error_failure_class="serf_output_schema_error"
+      error_message="serf rejected the output schema or emitted invalid structured output."
+      error_recovery_hint="inspect_manually"
+    elif grep -qiE 'api key|credential|unauthorized|forbidden|permission denied|401|403' "$events_path" 2>/dev/null; then
+      error_failure_class="missing_or_invalid_gemini_key"
+      error_message="serf reported an authentication or credential problem."
+      error_recovery_hint="inspect_manually"
+    elif grep -qiE 'unsupported.*gemini|model.*not available|not available' "$events_path" 2>/dev/null; then
+      error_failure_class="unsupported_gemini_model"
+      error_message="serf reported an unsupported or unavailable model."
+      error_recovery_hint="retry_same_adapter"
+    else
+      error_failure_class="serf_cli_failure"
+      error_message="serf exited with a non-zero status."
+      error_recovery_hint="inspect_manually"
+    fi
   else
     serf_status="success"
     error_failure_class=""

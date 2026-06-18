@@ -30,6 +30,8 @@ The Serf adapter is a VM-side contract and orchestration layer that prepares a S
 - Select a safe Serf invocation only when locally proven.
 - Prefer a launchable Google model from `serf launch-check --json --models` when the local Serf config exposes one.
 - Fall back to a salvage path when no safe invocation is detected.
+- Expose `--diagnose-env` for presence-only troubleshooting.
+- Respect bounded timeout and max-round limits before invoking Serf.
 
 ### Real Serf CLI contract
 
@@ -107,6 +109,7 @@ These are wrapper-era assumptions only and must not be treated as Serf-native fa
 - If `SERF_MODEL` is empty and `GEMINI_API_KEY` is present, probe `serf launch-check --json --models`.
 - If launch-check exposes a google provider, prefer the best launchable Google model from that roster.
 - If no launchable google provider is available, salvage rather than guessing a model the local Serf instance cannot run.
+- If `EF_SERF_ALLOW_GEMINI_DEFAULT=1` is set, a Gemini default may be used as an explicit opt-in fallback.
 
 ## TDAD and AWARE policy role
 
