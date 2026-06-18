@@ -79,6 +79,9 @@ stdout_path="$out_dir/stdout.txt"
 events_path="$out_dir/events.ndjson"
 : > "$stdout_path"
 : > "$events_path"
+error_failure_class=""
+error_message=""
+error_recovery_hint=""
 
 serf_present=false
 if command -v serf >/dev/null 2>&1; then
@@ -109,6 +112,9 @@ if [[ "$dry_run" == true || "$no_serf" == true || "$serf_present" == false || -z
     recovery_mode="retry_same_adapter"
     failure_message="Serf execution was intentionally skipped."
   fi
+  error_failure_class="$failure_class"
+  error_message="$failure_message"
+  error_recovery_hint="$recovery_mode"
   cat > "$salvage_report_path" <<EOF
 # Salvage Resume Report
 
@@ -132,8 +138,14 @@ else
   cat "$compiled_prompt_path" | serf --model "$serf_model" --dir "$repo_root" --verbose >"$stdout_path" 2>"$events_path" || exit_code=$?
   if [[ $exit_code -ne 0 ]]; then
     serf_status="failed"
+    error_failure_class="serf_cli_failure"
+    error_message="serf exited with a non-zero status."
+    error_recovery_hint="inspect_manually"
   else
     serf_status="success"
+    error_failure_class=""
+    error_message=""
+    error_recovery_hint=""
   fi
   sha256sum "$stdout_path" | awk '{print $1}' > /tmp/serf-stdout.sha.$$
   sha256sum "$events_path" | awk '{print $1}' > /tmp/serf-events.sha.$$
@@ -208,9 +220,9 @@ cat > "$result_path" <<EOF
   "telemetry_path": "$telemetry_path",
   "salvage_report_path": "$salvage_report_path",
   "error": {
-    "failure_class": "$(if [[ "$serf_status" == "success" ]]; then echo ""; else echo "serf_unavailable_or_disabled"; fi)",
-    "message": "$(if [[ "$serf_status" == "success" ]]; then echo ""; else echo "Serf was not executed or no safe invocation was detected."; fi)",
-    "recovery_hint": "$(if [[ "$serf_status" == "success" ]]; then echo ""; else echo "retry_same_adapter"; fi)"
+    "failure_class": "$error_failure_class",
+    "message": "$error_message",
+    "recovery_hint": "$error_recovery_hint"
   }
 }
 EOF
