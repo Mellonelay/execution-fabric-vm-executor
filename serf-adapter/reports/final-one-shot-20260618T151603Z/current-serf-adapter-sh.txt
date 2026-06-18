@@ -1,0 +1,280 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  cat <<'EOF'
+Usage: serf-adapter.sh --job-envelope <path> [--dry-run] [--no-serf]
+
+Local VM-side Serf adapter wrapper.
+EOF
+  if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+    return 0
+  fi
+  exit 0
+fi
+
+job_envelope=""
+dry_run=false
+no_serf=false
+diagnose_env=false
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --job-envelope)
+      job_envelope="${2:-}"
+      shift 2
+      ;;
+    --dry-run)
+      dry_run=true
+      shift
+      ;;
+    --no-serf)
+      no_serf=true
+      shift
+      ;;
+    --diagnose-env)
+      diagnose_env=true
+      shift
+      ;;
+    *)
+      echo "{\"ok\":false,\"error\":\"unknown_argument:$1\"}"
+      exit 1
+      ;;
+  esac
+done
+
+if [[ -z "$job_envelope" ]]; then
+  echo '{"ok":false,"error":"missing_job_envelope"}'
+  exit 1
+fi
+
+if [[ ! -f "$job_envelope" ]]; then
+  echo '{"ok":false,"error":"job_envelope_not_found"}'
+  exit 1
+fi
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+adapter_root="$(cd "$script_dir/.." && pwd)"
+repo_root="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["repo"]["root"])' "$job_envelope")"
+load_serf_env() {
+  local candidates=()
+  local env_file=""
+
+  if [[ -n "${SERF_ENV_FILE:-}" ]]; then
+    candidates+=("$SERF_ENV_FILE")
+  else
+    candidates+=(
+      "/root/serf.env"
+      "/root/.serf/env"
+      "/root/.serf/launch.env"
+      "/root/.mellonelay-serf.env"
+      "/root/.mellonelay-gpt-action.env"
+    )
+  fi
+
+  for env_file in "${candidates[@]}"; do
+    if [[ -r "$env_file" ]]; then
+      set -a
+      # shellcheck disable=SC1090
+      . "$env_file"
+      set +a
+      SERF_ENV_FILE_LOADED="$env_file"
+      export SERF_ENV_FILE_LOADED
+      if [[ -n "${SERF_MODEL:-}" || -n "${GEMINI_API_KEY:-}" || -n "${GOOGLE_API_KEY:-}" ]]; then
+        break
+      fi
+    fi
+  done
+
+  if [[ -z "${SERF_MODEL:-}" && -n "${GEMINI_API_KEY:-}" ]]; then
+    if [[ "${EF_SERF_ALLOW_GEMINI_DEFAULT:-0}" == "1" ]]; then
+      SERF_MODEL="google/gemini-2.5-pro"
+      export SERF_MODEL
+    fi
+  fi
+
+  if [[ -z "${GOOGLE_API_KEY:-}" && -n "${GEMINI_API_KEY:-}" ]]; then
+    GOOGLE_API_KEY="$GEMINI_API_KEY"
+    export GOOGLE_API_KEY
+  fi
+}
+
+resolve_serf_model() {
+  local resolved_model=""
+  local launch_json=""
+  local launch_err=""
+
+  if [[ -n "${SERF_MODEL:-}" ]]; then
+    resolved_model="$SERF_MODEL"
+    printf '%s\n' "{\"event\":\"policy_decision\",\"name\":\"serf_model_source\",\"value\":\"env\"}" >> "$telemetry_path"
+  elif command -v serf >/dev/null 2>&1; then
+    launch_json="$(mktemp)"
+    launch_err="$(mktemp)"
+    if serf launch-check --protocol serf-appwire-v1 --json --models >"$launch_json" 2>"$launch_err"; then
+      resolved_model="$(python3 - "$launch_json" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as fh:
+    data = json.load(fh)
+
+models = []
+for item in data.get("models", []):
+    if item.get("provider") == "google" and item.get("model"):
+        models.append(str(item["model"]))
+
+if not models:
+    print("")
+    raise SystemExit(0)
+
+def score(model: str) -> tuple[int, str]:
+    if model.endswith("-latest"):
+        return (3, model)
+    if "gemini-2.5" in model:
+        return (2, model)
+    if "gemini-2.0" in model:
+        return (1, model)
+    return (0, model)
+
+models.sort(key=score, reverse=True)
+print(f"google/{models[0]}")
+PY
+)"
+      if [[ -n "$resolved_model" ]]; then
+        printf '%s\n' "{\"event\":\"policy_decision\",\"name\":\"serf_model_source\",\"value\":\"launchcheck_google\"}" >> "$telemetry_path"
+      else
+        printf '%s\n' "{\"event\":\"policy_decision\",\"name\":\"serf_model_source\",\"value\":\"launchcheck_no_google\"}" >> "$telemetry_path"
+      fi
+    else
+      printf '%s\n' "{\"event\":\"policy_decision\",\"name\":\"serf_model_source\",\"value\":\"launchcheck_unavailable\"}" >> "$telemetry_path"
+    fi
+    rm -f "$launch_json" "$launch_err"
+  fi
+
+  if [[ -z "$resolved_model" ]]; then
+    return 1
+  fi
+
+  SERF_MODEL="$resolved_model"
+  export SERF_MODEL
+  return 0
+}
+
+diagnose_env_only() {
+  local serf_present=false
+  if command -v serf >/dev/null 2>&1; then
+    serf_present=true
+  fi
+  load_serf_env
+  local env_loaded=false
+  if [[ -n "${SERF_ENV_FILE_LOADED:-}" ]]; then
+    env_loaded=true
+  fi
+  printf '%s\n' "{\"ok\":true,\"serf_env_file_loaded\":${env_loaded},\"serf_model_present\":$(if [[ -n \"${SERF_MODEL:-}\" ]]; then echo true; else echo false; fi),\"gemini_api_key_present\":$(if [[ -n \"${GEMINI_API_KEY:-}\" ]]; then echo true; else echo false; fi),\"google_api_key_present\":$(if [[ -n \"${GOOGLE_API_KEY:-}\" ]]; then echo true; else echo false; fi),\"serf_present\":${serf_present}}"
+}
+
+manifest_hash_for_dir() {
+  python3 - "$1" <<'PY'
+import hashlib, pathlib, sys
+out_dir = pathlib.Path(sys.argv[1])
+h = hashlib.sha256()
+for p in sorted(out_dir.glob('*')):
+    if p.is_file():
+        h.update(p.as_posix().encode())
+        h.update(p.read_bytes())
+print(h.hexdigest())
+PY
+}
+job_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["job_id"])' "$job_envelope")"
+step_id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["step_id"])' "$job_envelope")"
+run_nonce="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["run_nonce"])' "$job_envelope")"
+out_dir="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["artifacts"]["output_dir"])' "$job_envelope")"
+manifest_path="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["artifacts"]["manifest_path"])' "$job_envelope")"
+telemetry_path="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["artifacts"]["telemetry_path"])' "$job_envelope")"
+salvage_report_path="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["artifacts"]["salvage_report_path"])' "$job_envelope")"
+
+mkdir -p "$out_dir"
+mkdir -p "$(dirname "$telemetry_path")"
+mkdir -p "$(dirname "$manifest_path")"
+mkdir -p "$(dirname "$salvage_report_path")"
+mkdir -p "$repo_root/.serf/sessions"
+
+load_serf_env
+
+if [[ "$diagnose_env" == true ]]; then
+  diagnose_env_only
+  exit 0
+fi
+
+serf_max_rounds="${SERF_MAX_ROUNDS:-}"
+if [[ -z "$serf_max_rounds" ]]; then
+  serf_max_rounds="$(python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); print(data.get("constraints", {}).get("max_turns", 3))' "$job_envelope")"
+fi
+serf_round_cap="${EF_SERF_MAX_ROUNDS_CAP:-3}"
+if ! [[ "$serf_round_cap" =~ ^[0-9]+$ ]]; then
+  serf_round_cap=3
+fi
+if [[ "$serf_round_cap" -gt 20 && -z "${EF_SERF_MAX_ROUNDS_CAP:-}" ]]; then
+  serf_round_cap=20
+fi
+if [[ "$serf_max_rounds" =~ ^[0-9]+$ ]]; then
+  if [[ "$serf_max_rounds" -gt "$serf_round_cap" ]]; then
+    serf_max_rounds="$serf_round_cap"
+  fi
+else
+  serf_max_rounds="$serf_round_cap"
+fi
+serf_state_dir="$out_dir/serf-state"
+mkdir -p "$serf_state_dir"
+
+serf_timeout_seconds="${SERF_TIMEOUT_SECONDS:-}"
+if [[ -z "$serf_timeout_seconds" ]]; then
+  serf_timeout_seconds="$(python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); print(data.get("constraints", {}).get("timeout_seconds", 120))' "$job_envelope")"
+fi
+if ! [[ "$serf_timeout_seconds" =~ ^[0-9]+$ ]]; then
+  serf_timeout_seconds=120
+fi
+if [[ "$serf_timeout_seconds" -lt 1 ]]; then
+  serf_timeout_seconds=1
+fi
+
+echo "{\"event\":\"run_started\",\"job_id\":\"$job_id\",\"step_id\":\"$step_id\",\"run_nonce\":\"$run_nonce\"}" >> "$telemetry_path"
+echo "{\"event\":\"envelope_loaded\",\"job_id\":\"$job_id\",\"step_id\":\"$step_id\",\"run_nonce\":\"$run_nonce\"}" >> "$telemetry_path"
+echo "{\"event\":\"policy_decision\",\"name\":\"serf_env_file_loaded\",\"present\":$(if [[ -n \"${SERF_ENV_FILE_LOADED:-}\" ]]; then echo true; else echo false; fi)}" >> "$telemetry_path"
+echo "{\"event\":\"policy_decision\",\"name\":\"serf_model_present\",\"present\":$(if [[ -n \"${SERF_MODEL:-}\" ]]; then echo true; else echo false; fi)}" >> "$telemetry_path"
+echo "{\"event\":\"policy_decision\",\"name\":\"gemini_api_key_present\",\"present\":$(if [[ -n \"${GEMINI_API_KEY:-}\" ]]; then echo true; else echo false; fi)}" >> "$telemetry_path"
+echo "{\"event\":\"policy_decision\",\"name\":\"google_api_key_present\",\"present\":$(if [[ -n \"${GOOGLE_API_KEY:-}\" ]]; then echo true; else echo false; fi)}" >> "$telemetry_path"
+echo "{\"event\":\"policy_decision\",\"name\":\"serf_max_rounds\",\"value\":$serf_max_rounds}" >> "$telemetry_path"
+echo "{\"event\":\"policy_decision\",\"name\":\"serf_state_dir\",\"path\":\"$serf_state_dir\"}" >> "$telemetry_path"
+
+python3 "$script_dir/mpc-renderer.py" --job-envelope "$job_envelope" >/tmp/serf-render.stdout.$$ 2>/tmp/serf-render.stderr.$$ || true
+
+compiled_prompt_path="$out_dir/compiled_prompt.md"
+echo "{\"event\":\"prompt_rendered\",\"compiled_prompt_path\":\"$compiled_prompt_path\"}" >> "$telemetry_path"
+
+serf_status="salvaged_partial"
+exit_code=0
+stdout_path="$out_dir/stdout.txt"
+events_path="$out_dir/events.ndjson"
+: > "$stdout_path"
+: > "$events_path"
+error_failure_class=""
+error_message=""
+error_recovery_hint=""
+
+serf_present=false
+if command -v serf >/dev/null 2>&1; then
+  serf_present=true
+  echo "{\"event\":\"serf_detected\",\"present\":true}" >> "$telemetry_path"
+else
+  echo "{\"event\":\"serf_detected\",\"present\":false}" >> "$telemetry_path"
+fi
+
+serf_model="${SERF_MODEL:-}"
+if [[ -z "$serf_model" ]]; then
+  if resolve_serf_model; then
+    serf_model="${SERF_MODEL:-}"
+  fi
+fi
+

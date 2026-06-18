@@ -1,0 +1,5 @@
+842533c68902ab6e50e47e715a86f470ef48a558da323f2bb94a43b85e9aacd9  /root/execution-fabric-worker/index.js
+f9b712d27725b2da0e71b084e0d35c8b2082d9defc626a34b27027716db71520  /root/execution-fabric-worker/wrangler.toml
+2eba0a1aa61632fe1e371500f4924d125fd076aad045e51fbc93a4ac5ab80a94  /root/execution-fabric-worker/package.json
+c23b1c34cb0b912d10581c850aaa8037d2d4ef1f209de252dc11dbad5c17395e  /root/execution-fabric-vm-executor/ef-vm-executor.py
+83f597c3efa6bf927fa866a8ff0f448e2e953649a55041861f350f878444d324  serf-adapter/bin/serf-adapter.sh

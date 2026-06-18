@@ -1,0 +1,52 @@
+
+## FILE /tmp/ef-serf-google-smoke-I8KC3u/out/events.ndjson
+counts= {'UNKNOWN': 24, 'NON_JSON': 1}
+{"line": 25, "non_json": "serf: context canceled"}
+
+## FILE /tmp/ef-serf-google-smoke-I8KC3u/out/telemetry.ndjson
+counts= {'run_started': 1, 'envelope_loaded': 1, 'policy_decision': 7, 'prompt_rendered': 1, 'serf_detected': 1, 'serf_invocation_selected': 1, 'artifact_recorded': 1, 'salvage_recorded': 1, 'run_completed': 1}
+{"line": 1, "safe": {"event": "run_started"}}
+{"line": 2, "safe": {"event": "envelope_loaded"}}
+{"line": 3, "safe": {"event": "policy_decision", "name": "serf_env_file_loaded"}}
+{"line": 4, "safe": {"event": "policy_decision", "name": "serf_model_present"}}
+{"line": 5, "safe": {"event": "policy_decision", "name": "gemini_api_key=REDACTED"}}
+{"line": 6, "safe": {"event": "policy_decision", "name": "google_api_key=REDACTED"}}
+{"line": 7, "safe": {"event": "policy_decision", "name": "serf_max_rounds"}}
+{"line": 8, "safe": {"event": "policy_decision", "name": "serf_state_dir"}}
+{"line": 9, "safe": {"event": "prompt_rendered"}}
+{"line": 10, "safe": {"event": "serf_detected"}}
+{"line": 11, "safe": {"event": "policy_decision", "name": "serf_model_source"}}
+{"line": 12, "safe": {"event": "serf_invocation_selected"}}
+{"line": 13, "safe": {"event": "artifact_recorded"}}
+{"line": 14, "safe": {"event": "salvage_recorded"}}
+{"line": 15, "safe": {"event": "run_completed", "status": "failed"}}
+
+## FILE /tmp/ef-serf-google-smoke-I8KC3u/out/result.envelope.json
+{
+  "error": {
+    "failure_class": "serf_cli_failure",
+    "message": "serf exited with a non-zero status.",
+    "recovery_hint": "inspect_manually"
+  },
+  "exit_code": 1,
+  "salvage_report_path": "/tmp/ef-serf-google-smoke-I8KC3u/out/salvage.md",
+  "schema": "ef.serf.result.v1",
+  "status": "failed",
+  "telemetry_path": "/tmp/ef-serf-google-smoke-I8KC3u/out/telemetry.ndjson"
+}
+
+## FILE /tmp/ef-serf-google-smoke-I8KC3u/out/salvage.md
+# Salvage Resume Report
+
+- job_id: job-google-smoke
+- step_id: step-google-smoke
+- run_nonce: nonce-google-smoke-20260618T133901Z
+- failure_class: none
+- last_checkpoint: serf_run_completed
+- modified_files: []
+- artifact_manifest: /tmp/ef-serf-google-smoke-I8KC3u/out/manifest.json
+- stdout_sha256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+- stderr_sha256: 67d71b514bbde6f19c7649aa41096f0f70950b348423973730b91752e1ca84de
+- recommended_recovery_mode: retry_same_adapter
+- safe_resume_command: SERF_MODEL=<provider/model> bash serf-adapter/bin/serf-adapter.sh --job-envelope /tmp/ef-serf-google-smoke-I8KC3u/job.envelope.json
+

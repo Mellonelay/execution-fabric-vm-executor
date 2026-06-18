@@ -1,0 +1,31 @@
+{
+  "events.ndjson": {
+    "bytes": 0,
+    "event_types": {}
+  },
+  "exit_code": 0,
+  "failure_class": "missing_serf_model",
+  "recovery_hint": "inspect_manually",
+  "result_exists": true,
+  "salvage_report_path": "/tmp/ef-serf-corrected-smoke-out-a623Gz/out/salvage.md",
+  "smoke_out": "/tmp/ef-serf-corrected-smoke-out-a623Gz",
+  "status": "salvaged_partial",
+  "stdout.txt": {
+    "bytes": 0,
+    "first_20_lines": ""
+  },
+  "telemetry.ndjson": {
+    "bytes": 1314,
+    "event_types": {
+      "artifact_recorded": 1,
+      "envelope_loaded": 1,
+      "policy_decision": 7,
+      "prompt_rendered": 1,
+      "run_completed": 1,
+      "run_started": 1,
+      "salvage_recorded": 1,
+      "serf_detected": 1
+    }
+  },
+  "telemetry_path": "/tmp/ef-serf-corrected-smoke-out-a623Gz/out/telemetry.ndjson"
+}

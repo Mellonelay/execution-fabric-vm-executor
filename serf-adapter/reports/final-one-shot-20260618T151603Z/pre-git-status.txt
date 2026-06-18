@@ -1,0 +1,4 @@
+?? __pycache__/
+?? logs/
+?? serf-adapter/reports/final-one-shot-20260618T151603Z/
+?? workloads/

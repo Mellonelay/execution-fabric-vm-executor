@@ -1,0 +1,8 @@
+58cd599 docs(vm): finalize serf one-shot report
+18d706b feat(vm): local serf integration readiness
+1adbfe2 fix(vm): prefer launchable google serf model when available
+46a74c6 fix(vm): bound real serf adapter invocation
+6d8f0f5 fix(vm): add safe serf env autoload
+4230c5a fix(vm): align serf adapter failure classification
+4384c03 fix(vm): align serf adapter with real serf cli contract
+3a7b9fc feat(vm): materialize serf adapter foundation

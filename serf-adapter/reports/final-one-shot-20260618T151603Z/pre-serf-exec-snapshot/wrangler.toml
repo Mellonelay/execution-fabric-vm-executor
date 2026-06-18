@@ -1,0 +1,46 @@
+name = "mellonelay-execution-fabric"
+main = "index.js"
+compatibility_date = "2026-05-27"
+workers_dev = false
+
+route = { pattern = "worker.mloneslot99.com/*", zone_name = "mloneslot99.com" }
+
+[observability]
+enabled = true
+
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "RUNTIME_DB"
+database_name = "mellonelay-runtime-db"
+database_id = "8d113875-97b7-45fe-bccf-ad0b79c3095d"
+
+[[r2_buckets]]
+binding = "ARTIFACTS"
+bucket_name = "mellonelay-artifacts"
+
+[[queues.producers]]
+binding = "EXECUTION_QUEUE"
+queue = "mellonelay-execution-queue"
+
+[[queues.consumers]]
+queue = "mellonelay-execution-queue"
+max_batch_size = 10
+max_batch_timeout = 5
+
+[[durable_objects.bindings]]
+name = "AGENT_ORCHESTRATOR"
+class_name = "AgentOrchestrator"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["AgentOrchestrator"]
+
+[[vectorize]]
+binding = "VECTORIZE"
+index_name = "mellonelay-graph-index"
+
+[build]
+command = "bash ./scripts/ef-build-guard.sh"
+cwd = "."

@@ -1,0 +1,12 @@
+{
+  "name": "mellonelay-execution-fabric",
+  "version": "1.0.0",
+  "type": "module",
+  "devDependencies": {
+    "wrangler": "^4.95.0"
+  },
+  "scripts": {
+    "ef:build-guard": "bash ./scripts/ef-build-guard.sh",
+    "ef:verify-local": "bash ./scripts/ef-build-guard.sh"
+  }
+}

@@ -1,0 +1,57 @@
+## serf help
+Usage: serf --model <provider/model> [flags] <prompt>
+       serf <command> [flags]
+
+A non-interactive coding agent.
+
+The prompt can be passed as arguments or piped via stdin.
+--model can be omitted when SERF_MODEL supplies a default or when resuming.
+
+Commands:
+  openai        Manage OpenAI OAuth login (login, logout, status)
+  serve         Run the serf HTTP/RPC server
+  launch-check  Validate launch contract for a provider/model
+
+Run 'serf <command> --help' for command-specific flags.
+
+Options:
+  --agent <name>                 agent persona name: default (default), explorer, or another available agent name
+  --context-strategy <strategy>  context management strategy: compact|session-log|ooda (default: compact)
+  --cpu-profile <file>           write CPU profile to this file path
+  --dir <directory>              working directory (default: current directory)
+  --export-atif <path>           export ATIF v1.6 trajectory to this path on session close
+  --list-sessions                list saved sessions and exit
+  --max-rounds <int>             max tool rounds per input (0=unlimited, default: 200)
+  --max-subagent-depth <int>     max subagent nesting depth (default: 1)
+  --mcp <spec>                   MCP server spec (repeatable, format: name:command args...)
+  --mcp-config <file>            path to .mcp.json file (repeatable)
+  --model <provider/model>       LLM model identifier (provider/model)
+  --no-project-prompts           suppress .serf/prompts/ loading (match container behavior)
+  --output-schema <document>     inline JSON Schema document applied to the communicate tool's output field (replaces the default schema)
+  --plugin-dir <directory>       plugin directory (repeatable)
+  --reasoning-effort <level>     reasoning effort level: minimal|low|medium|high|xhigh|max|none
+  --result-tool-name <name>      override the result tool name (default: communicate)
+  --resume <id>                  resume a previous session by id
+  --resume-last                  resume the most recent session
+  --resume-with <id>             start a new prompt using a previous session's id as context
+  --share-task-store             share task list between parent and child sessions
+  --skills-dir <directory>       extra skill directory (repeatable)
+  --state-dir <directory>        override runtime state directory (default: XDG-computed)
+  --system-prompt <file>         path to a custom system prompt file
+  --system-prompt-append <file>  path to append to system prompt file (repeatable)
+  --system-prompt-as-user        deliver system prompt as first user message instead of system instructions
+  --trace <file>                 write execution trace to this file path
+  --verbose                      emit NDJSON events to stderr
+
+Environment variables:
+  SERF_MODEL             Default model as provider/model (used when --model is omitted)
+  SERF_REASONING_EFFORT  Default reasoning effort (minimal|low|medium|high|xhigh|max|none)
+  OPENAI_API_KEY=REDACTED         OpenAI API key
+  ANTHROPIC_API_KEY=REDACTED      Anthropic API key
+  GEMINI_API_KEY=REDACTED         Google Gemini API key
+
+## launch-check models
+ok protocol=serf-appwire-v1
+
+## launch-check json models
+{"version":"20231d7f","protocol":"serf-appwire-v1","diagnostics":[{"provider":"ollama","source":"provider","title":"Provider error","message":"Get \"http://localhost:11434/v1/models\": dial tcp [::1]:11434: connect: connection refused","hint":"The model provider failed to complete the response. Check the selected model, credential=REDACTED account access, and rate limits. The daemon is fine — retrying the turn or switching models may help. Note: if an OpenAI model does not support the Responses API (/v1/responses), Serf automatically falls back to Chat Completions (/v1/chat/completions). If both fail, the error message names the model and both endpoints."}]}

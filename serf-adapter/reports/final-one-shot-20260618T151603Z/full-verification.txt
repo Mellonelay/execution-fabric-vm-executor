@@ -1,0 +1,119 @@
+## files
+serf-adapter/bin/ef-serf-local-wrapper.sh
+serf-adapter/bin/graphify-smart-retrieval.sh
+serf-adapter/bin/mpc-renderer.py
+serf-adapter/bin/serf-adapter.sh
+serf-adapter/bin/validate-envelope.py
+serf-adapter/EF_SERF_ADAPTER_INTEGRATION_SPEC.md
+serf-adapter/examples/example-job.envelope.json
+serf-adapter/examples/example-result.salvaged-partial.json
+serf-adapter/examples/example-result.success.json
+serf-adapter/.gitkeep
+serf-adapter/graphify/GRAPHIFY_SMART_RETRIEVAL_HOOK.md
+serf-adapter/policies/AWARE_GUARDRAIL_POLICY.yaml
+serf-adapter/README.md
+serf-adapter/recovery/SALVAGE_RESUME_REPORT.md
+serf-adapter/reports/final-one-shot-20260618T135421Z/corrected-smoke-summary.json
+serf-adapter/reports/final-one-shot-20260618T135421Z/failed-smoke-sanitized-summary.txt
+serf-adapter/reports/final-one-shot-20260618T135421Z/failure-classification.md
+serf-adapter/reports/final-one-shot-20260618T135421Z/FINAL_SERF_ONE_SHOT_COMPLETION_REPORT.md
+serf-adapter/reports/final-one-shot-20260618T135421Z/full-verification.txt
+serf-adapter/reports/final-one-shot-20260618T135421Z/hash-compare.txt
+serf-adapter/reports/final-one-shot-20260618T135421Z/post-hashes.sha256
+serf-adapter/reports/final-one-shot-20260618T135421Z/pre-git-log.txt
+serf-adapter/reports/final-one-shot-20260618T135421Z/pre-git-status.txt
+serf-adapter/reports/final-one-shot-20260618T135421Z/pre-hashes.sha256
+serf-adapter/reports/final-one-shot-20260618T151603Z/corrected-smoke-adapter-stderr.txt
+serf-adapter/reports/final-one-shot-20260618T151603Z/corrected-smoke-adapter-stdout.json
+serf-adapter/reports/final-one-shot-20260618T151603Z/corrected-smoke-summary.json
+serf-adapter/reports/final-one-shot-20260618T151603Z/corrected-smoke-validation.json
+serf-adapter/reports/final-one-shot-20260618T151603Z/current-serf-adapter-sh.txt
+serf-adapter/reports/final-one-shot-20260618T151603Z/failed-smoke-sanitized-summary.txt
+serf-adapter/reports/final-one-shot-20260618T151603Z/full-verification.txt
+serf-adapter/reports/final-one-shot-20260618T151603Z/pre-git-log.txt
+serf-adapter/reports/final-one-shot-20260618T151603Z/pre-git-status.txt
+serf-adapter/reports/final-one-shot-20260618T151603Z/pre-hashes.sha256
+serf-adapter/reports/final-one-shot-20260618T151603Z/pre-serf-exec-snapshot/checksums.sha256
+serf-adapter/reports/final-one-shot-20260618T151603Z/pre-serf-exec-snapshot/ef-vm-executor.py
+serf-adapter/reports/final-one-shot-20260618T151603Z/pre-serf-exec-snapshot/index.js
+serf-adapter/reports/final-one-shot-20260618T151603Z/pre-serf-exec-snapshot/package.json
+serf-adapter/reports/final-one-shot-20260618T151603Z/pre-serf-exec-snapshot/wrangler.toml
+serf-adapter/reports/final-one-shot-20260618T151603Z/serf-launchcheck-sanitized.txt
+serf-adapter/reports/PHASE2_LOCAL_WRAPPER_REPORT.md
+serf-adapter/reports/SERF_ADAPTER_MATERIALIZATION_REPORT.md
+serf-adapter/schemas/ef.serf.artifact-manifest.v1.json
+serf-adapter/schemas/ef.serf.job.envelope.v1.json
+serf-adapter/schemas/ef.serf.result.v1.json
+serf-adapter/telemetry/SIDECHAIN_NDJSON_TELEMETRY.md
+serf-adapter/templates/serf_prompt.md.j2
+serf-adapter/verification/integration-wrapper-test.sh
+serf-adapter/verification/smoke-test.sh
+serf-adapter/verification/TDAD_VERIFICATION_MATRIX.json
+## json schemas
+## examples
+## bash syntax
+## smoke
+{"ok": true, "validation": "passed", "worker_index_unchanged": true}
+## wrapper integration
+dry_run_ok
+{"ok":true,"dry_run":"ok","real_smoke_status":"blocked","worker_index_unchanged":true,"vm_executor_unchanged":true}
+## serf
+/usr/local/bin/serf
+Usage: serf --model <provider/model> [flags] <prompt>
+       serf <command> [flags]
+
+A non-interactive coding agent.
+
+The prompt can be passed as arguments or piped via stdin.
+--model can be omitted when SERF_MODEL supplies a default or when resuming.
+
+Commands:
+  openai        Manage OpenAI OAuth login (login, logout, status)
+  serve         Run the serf HTTP/RPC server
+  launch-check  Validate launch contract for a provider/model
+
+Run 'serf <command> --help' for command-specific flags.
+
+Options:
+  --agent <name>                 agent persona name: default (default), explorer, or another available agent name
+  --context-strategy <strategy>  context management strategy: compact|session-log|ooda (default: compact)
+  --cpu-profile <file>           write CPU profile to this file path
+  --dir <directory>              working directory (default: current directory)
+  --export-atif <path>           export ATIF v1.6 trajectory to this path on session close
+  --list-sessions                list saved sessions and exit
+  --max-rounds <int>             max tool rounds per input (0=unlimited, default: 200)
+  --max-subagent-depth <int>     max subagent nesting depth (default: 1)
+  --mcp <spec>                   MCP server spec (repeatable, format: name:command args...)
+  --mcp-config <file>            path to .mcp.json file (repeatable)
+  --model <provider/model>       LLM model identifier (provider/model)
+  --no-project-prompts           suppress .serf/prompts/ loading (match container behavior)
+  --output-schema <document>     inline JSON Schema document applied to the communicate tool's output field (replaces the default schema)
+  --plugin-dir <directory>       plugin directory (repeatable)
+  --reasoning-effort <level>     reasoning effort level: minimal|low|medium|high|xhigh|max|none
+  --result-tool-name <name>      override the result tool name (default: communicate)
+  --resume <id>                  resume a previous session by id
+  --resume-last                  resume the most recent session
+  --resume-with <id>             start a new prompt using a previous session's id as context
+  --share-task-store             share task list between parent and child sessions
+  --skills-dir <directory>       extra skill directory (repeatable)
+  --state-dir <directory>        override runtime state directory (default: XDG-computed)
+  --system-prompt <file>         path to a custom system prompt file
+  --system-prompt-append <file>  path to append to system prompt file (repeatable)
+  --system-prompt-as-user        deliver system prompt as first user message instead of system instructions
+  --trace <file>                 write execution trace to this file path
+  --verbose                      emit NDJSON events to stderr
+
+Environment variables:
+  SERF_MODEL             Default model as provider/model (used when --model is omitted)
+  SERF_REASONING_EFFORT  Default reasoning effort (minimal|low|medium|high|xhigh|max|none)
+  OPENAI_API_KEY         OpenAI API key
+  ANTHROPIC_API_KEY      Anthropic API key
+  GEMINI_API_KEY         Google Gemini API key
+## env diagnostics presence only
+{"ok":false,"error":"missing_job_envelope"}
+## worker static
+
+> mellonelay-execution-fabric@1.0.0 ef:verify-local
+> bash ./scripts/ef-build-guard.sh
+
+[ef-build-guard] PASS
