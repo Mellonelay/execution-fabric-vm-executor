@@ -18,6 +18,7 @@
 
 ## 3. Commits created
 - `1adbfe2` `fix(vm): prefer launchable google serf model when available`
+- `18d706b` `feat(vm): local serf integration readiness`
 
 ## 4. Exact failure diagnosis for prior Google smoke
 - The earlier smoke was externally interrupted and ended with `serf: context canceled` in the Serf event stream.
