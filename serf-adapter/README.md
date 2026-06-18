@@ -29,6 +29,19 @@ Serf lives behind the VM executor and adapter boundary, not inside the Worker ro
 - `SERF_MODEL` may supply the default `provider/model`.
 - `--output-schema` accepts inline JSON only, not a file path.
 
+## Safe env auto-loading
+
+- Optional `SERF_ENV_FILE` is supported first.
+- If `SERF_ENV_FILE` is not set, the adapter tries these readable paths in order:
+  - `/root/serf.env`
+  - `/root/.serf/env`
+  - `/root/.serf/launch.env`
+  - `/root/.mellonelay-serf.env`
+  - `/root/.mellonelay-gpt-action.env`
+- If `SERF_MODEL` is still empty but `GEMINI_API_KEY` is present, the adapter defaults to `google/gemini-2.5-pro`.
+- If `GOOGLE_API_KEY` is missing but `GEMINI_API_KEY` is present, the adapter exports `GOOGLE_API_KEY` from it.
+- The adapter logs presence only: `SERF_MODEL`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and whether an env file loaded.
+
 ## Deprecated wrapper-era assumptions
 
 These are not native Serf facts and must not be treated as such unless the local environment proves them:
@@ -60,3 +73,4 @@ These are not native Serf facts and must not be treated as such unless the local
 - Do not collapse research, workflow, VM, ops, graph, or skill paths under `/agent/create`.
 - Do not execute raw shell commands from the renderer.
 - Do not treat deprecated wrapper assumptions as Serf-native features.
+- Do not print secret values during env loading.

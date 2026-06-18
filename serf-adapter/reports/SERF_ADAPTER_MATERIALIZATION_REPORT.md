@@ -4,6 +4,7 @@
 
 The Serf adapter foundation was materialized locally under `serf-adapter/` only.
 The wrapper now targets the real Serf CLI contract: stdin prompt, `--model`, `--dir`, and `--verbose`, with stdout reserved for final text and stderr reserved for NDJSON telemetry.
+Safe env auto-loading is enabled with `SERF_ENV_FILE` plus fallback paths, and presence-only logging for `SERF_MODEL`, `GEMINI_API_KEY`, and `GOOGLE_API_KEY`.
 
 ## Confirmed boundaries
 
@@ -14,6 +15,7 @@ The wrapper now targets the real Serf CLI contract: stdin prompt, `--model`, `--
 - Serf execution remains behind the VM executor boundary.
 - `--output-schema` is treated as inline JSON only.
 - Deprecated wrapper assumptions are not treated as native Serf facts.
+- Secret values are not printed during env loading.
 
 ## Created artifacts
 
@@ -34,3 +36,4 @@ The wrapper now targets the real Serf CLI contract: stdin prompt, `--model`, `--
 
 - If `SERF_MODEL` is missing, the adapter salvages rather than guessing.
 - Any future `serf_exec` integration must remain behind the VM executor boundary.
+- When `GEMINI_API_KEY` is present, `SERF_MODEL` may default to `google/gemini-2.5-pro` and `GOOGLE_API_KEY` is exported only if absent.

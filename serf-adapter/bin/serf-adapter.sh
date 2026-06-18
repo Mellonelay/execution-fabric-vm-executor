@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+  cat <<'EOF'
+Usage: serf-adapter.sh --job-envelope <path> [--dry-run] [--no-serf]
+
+Local VM-side Serf adapter wrapper.
+EOF
+  if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+    return 0
+  fi
+  exit 0
+fi
+
 job_envelope=""
 dry_run=false
 no_serf=false
@@ -39,6 +51,45 @@ fi
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 adapter_root="$(cd "$script_dir/.." && pwd)"
 repo_root="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["repo"]["root"])' "$job_envelope")"
+load_serf_env() {
+  local candidates=()
+  local env_file=""
+
+  if [[ -n "${SERF_ENV_FILE:-}" ]]; then
+    candidates+=("$SERF_ENV_FILE")
+  else
+    candidates+=(
+      "/root/serf.env"
+      "/root/.serf/env"
+      "/root/.serf/launch.env"
+      "/root/.mellonelay-serf.env"
+      "/root/.mellonelay-gpt-action.env"
+    )
+  fi
+
+  for env_file in "${candidates[@]}"; do
+    if [[ -r "$env_file" ]]; then
+      set -a
+      # shellcheck disable=SC1090
+      . "$env_file"
+      set +a
+      SERF_ENV_FILE_LOADED="$env_file"
+      export SERF_ENV_FILE_LOADED
+      break
+    fi
+  done
+
+  if [[ -z "${SERF_MODEL:-}" && -n "${GEMINI_API_KEY:-}" ]]; then
+    SERF_MODEL="google/gemini-2.5-pro"
+    export SERF_MODEL
+  fi
+
+  if [[ -z "${GOOGLE_API_KEY:-}" && -n "${GEMINI_API_KEY:-}" ]]; then
+    GOOGLE_API_KEY="$GEMINI_API_KEY"
+    export GOOGLE_API_KEY
+  fi
+}
+
 manifest_hash_for_dir() {
   python3 - "$1" <<'PY'
 import hashlib, pathlib, sys
@@ -65,8 +116,14 @@ mkdir -p "$(dirname "$manifest_path")"
 mkdir -p "$(dirname "$salvage_report_path")"
 mkdir -p "$repo_root/.serf/sessions"
 
+load_serf_env
+
 echo "{\"event\":\"run_started\",\"job_id\":\"$job_id\",\"step_id\":\"$step_id\",\"run_nonce\":\"$run_nonce\"}" >> "$telemetry_path"
 echo "{\"event\":\"envelope_loaded\",\"job_id\":\"$job_id\",\"step_id\":\"$step_id\",\"run_nonce\":\"$run_nonce\"}" >> "$telemetry_path"
+echo "{\"event\":\"policy_decision\",\"name\":\"serf_env_file_loaded\",\"present\":$(if [[ -n \"${SERF_ENV_FILE_LOADED:-}\" ]]; then echo true; else echo false; fi)}" >> "$telemetry_path"
+echo "{\"event\":\"policy_decision\",\"name\":\"serf_model_present\",\"present\":$(if [[ -n \"${SERF_MODEL:-}\" ]]; then echo true; else echo false; fi)}" >> "$telemetry_path"
+echo "{\"event\":\"policy_decision\",\"name\":\"gemini_api_key_present\",\"present\":$(if [[ -n \"${GEMINI_API_KEY:-}\" ]]; then echo true; else echo false; fi)}" >> "$telemetry_path"
+echo "{\"event\":\"policy_decision\",\"name\":\"google_api_key_present\",\"present\":$(if [[ -n \"${GOOGLE_API_KEY:-}\" ]]; then echo true; else echo false; fi)}" >> "$telemetry_path"
 
 python3 "$script_dir/mpc-renderer.py" --job-envelope "$job_envelope" >/tmp/serf-render.stdout.$$ 2>/tmp/serf-render.stderr.$$ || true
 
@@ -92,11 +149,6 @@ else
 fi
 
 serf_model="${SERF_MODEL:-}"
-if [[ -n "$serf_model" ]]; then
-  echo "{\"event\":\"policy_decision\",\"name\":\"serf_model_present\",\"allowed\":true}" >> "$telemetry_path"
-else
-  echo "{\"event\":\"policy_decision\",\"name\":\"serf_model_present\",\"allowed\":false}" >> "$telemetry_path"
-fi
 
 if [[ "$dry_run" == true || "$no_serf" == true || "$serf_present" == false || -z "$serf_model" ]]; then
   if [[ -z "$serf_model" ]]; then
