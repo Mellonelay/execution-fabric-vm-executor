@@ -75,7 +75,9 @@ load_serf_env() {
       set +a
       SERF_ENV_FILE_LOADED="$env_file"
       export SERF_ENV_FILE_LOADED
-      break
+      if [[ -n "${SERF_MODEL:-}" || -n "${GEMINI_API_KEY:-}" || -n "${GOOGLE_API_KEY:-}" ]]; then
+        break
+      fi
     fi
   done
 
@@ -118,12 +120,21 @@ mkdir -p "$repo_root/.serf/sessions"
 
 load_serf_env
 
+serf_max_rounds="${SERF_MAX_ROUNDS:-}"
+if [[ -z "$serf_max_rounds" ]]; then
+  serf_max_rounds="$(python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); print(data.get("constraints", {}).get("max_turns", 3))' "$job_envelope")"
+fi
+serf_state_dir="$out_dir/serf-state"
+mkdir -p "$serf_state_dir"
+
 echo "{\"event\":\"run_started\",\"job_id\":\"$job_id\",\"step_id\":\"$step_id\",\"run_nonce\":\"$run_nonce\"}" >> "$telemetry_path"
 echo "{\"event\":\"envelope_loaded\",\"job_id\":\"$job_id\",\"step_id\":\"$step_id\",\"run_nonce\":\"$run_nonce\"}" >> "$telemetry_path"
 echo "{\"event\":\"policy_decision\",\"name\":\"serf_env_file_loaded\",\"present\":$(if [[ -n \"${SERF_ENV_FILE_LOADED:-}\" ]]; then echo true; else echo false; fi)}" >> "$telemetry_path"
 echo "{\"event\":\"policy_decision\",\"name\":\"serf_model_present\",\"present\":$(if [[ -n \"${SERF_MODEL:-}\" ]]; then echo true; else echo false; fi)}" >> "$telemetry_path"
 echo "{\"event\":\"policy_decision\",\"name\":\"gemini_api_key_present\",\"present\":$(if [[ -n \"${GEMINI_API_KEY:-}\" ]]; then echo true; else echo false; fi)}" >> "$telemetry_path"
 echo "{\"event\":\"policy_decision\",\"name\":\"google_api_key_present\",\"present\":$(if [[ -n \"${GOOGLE_API_KEY:-}\" ]]; then echo true; else echo false; fi)}" >> "$telemetry_path"
+echo "{\"event\":\"policy_decision\",\"name\":\"serf_max_rounds\",\"value\":$serf_max_rounds}" >> "$telemetry_path"
+echo "{\"event\":\"policy_decision\",\"name\":\"serf_state_dir\",\"path\":\"$serf_state_dir\"}" >> "$telemetry_path"
 
 python3 "$script_dir/mpc-renderer.py" --job-envelope "$job_envelope" >/tmp/serf-render.stdout.$$ 2>/tmp/serf-render.stderr.$$ || true
 
@@ -139,6 +150,12 @@ events_path="$out_dir/events.ndjson"
 error_failure_class=""
 error_message=""
 error_recovery_hint=""
+serf_max_rounds="${SERF_MAX_ROUNDS:-}"
+if [[ -z "$serf_max_rounds" ]]; then
+  serf_max_rounds="$(python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); print(data.get("constraints", {}).get("max_turns", 3))' "$job_envelope")"
+fi
+serf_state_dir="$out_dir/serf-state"
+mkdir -p "$serf_state_dir"
 
 serf_present=false
 if command -v serf >/dev/null 2>&1; then
@@ -187,7 +204,7 @@ EOF
   stderr_sha="none"
 else
   echo "{\"event\":\"serf_invocation_selected\",\"mode\":\"stdin_prompt\"}" >> "$telemetry_path"
-  cat "$compiled_prompt_path" | serf --model "$serf_model" --dir "$repo_root" --verbose >"$stdout_path" 2>"$events_path" || exit_code=$?
+  cat "$compiled_prompt_path" | serf --model "$serf_model" --dir "$repo_root" --state-dir "$serf_state_dir" --max-rounds "$serf_max_rounds" --verbose >"$stdout_path" 2>"$events_path" || exit_code=$?
   if [[ $exit_code -ne 0 ]]; then
     serf_status="failed"
     error_failure_class="serf_cli_failure"

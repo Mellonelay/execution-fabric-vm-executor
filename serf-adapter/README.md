@@ -24,6 +24,8 @@ Serf lives behind the VM executor and adapter boundary, not inside the Worker ro
 - Prompt input may be passed as arguments or piped via stdin.
 - Use `--dir <path>` for the working directory hint.
 - Use `--verbose` to emit NDJSON telemetry to stderr.
+- The adapter bounds real runs with `--max-rounds` from `constraints.max_turns` when present, defaulting to `3`.
+- The adapter uses a dedicated `--state-dir "$out_dir/serf-state"` for session state.
 - stdout is final result text only.
 - Sessions auto-save under `.serf/sessions/`.
 - `SERF_MODEL` may supply the default `provider/model`.
@@ -32,7 +34,7 @@ Serf lives behind the VM executor and adapter boundary, not inside the Worker ro
 ## Safe env auto-loading
 
 - Optional `SERF_ENV_FILE` is supported first.
-- If `SERF_ENV_FILE` is not set, the adapter tries these readable paths in order:
+- If `SERF_ENV_FILE` is not set, the adapter tries these readable paths in order and keeps going until it finds a usable Serf env source:
   - `/root/serf.env`
   - `/root/.serf/env`
   - `/root/.serf/launch.env`
@@ -41,6 +43,7 @@ Serf lives behind the VM executor and adapter boundary, not inside the Worker ro
 - If `SERF_MODEL` is still empty but `GEMINI_API_KEY` is present, the adapter defaults to `google/gemini-2.5-pro`.
 - If `GOOGLE_API_KEY` is missing but `GEMINI_API_KEY` is present, the adapter exports `GOOGLE_API_KEY` from it.
 - The adapter logs presence only: `SERF_MODEL`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and whether an env file loaded.
+- The adapter also logs `serf_max_rounds` and `serf_state_dir` as operational metadata.
 
 ## Deprecated wrapper-era assumptions
 

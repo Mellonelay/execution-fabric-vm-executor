@@ -4,7 +4,8 @@
 
 The Serf adapter foundation was materialized locally under `serf-adapter/` only.
 The wrapper now targets the real Serf CLI contract: stdin prompt, `--model`, `--dir`, and `--verbose`, with stdout reserved for final text and stderr reserved for NDJSON telemetry.
-Safe env auto-loading is enabled with `SERF_ENV_FILE` plus fallback paths, and presence-only logging for `SERF_MODEL`, `GEMINI_API_KEY`, and `GOOGLE_API_KEY`.
+Safe env auto-loading is enabled with `SERF_ENV_FILE` plus fallback paths; the loader continues until it finds a usable Serf env source and logs only presence for `SERF_MODEL`, `GEMINI_API_KEY`, and `GOOGLE_API_KEY`.
+Real runs are bounded with `--max-rounds` from `constraints.max_turns` or default `3`, and a dedicated `--state-dir "$out_dir/serf-state"` is used for session state.
 
 ## Confirmed boundaries
 
@@ -16,6 +17,7 @@ Safe env auto-loading is enabled with `SERF_ENV_FILE` plus fallback paths, and p
 - `--output-schema` is treated as inline JSON only.
 - Deprecated wrapper assumptions are not treated as native Serf facts.
 - Secret values are not printed during env loading.
+- Bounded execution metadata is logged as `serf_max_rounds` and `serf_state_dir`.
 
 ## Created artifacts
 
