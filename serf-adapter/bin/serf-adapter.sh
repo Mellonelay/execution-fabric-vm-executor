@@ -92,6 +92,68 @@ load_serf_env() {
   fi
 }
 
+resolve_serf_model() {
+  local resolved_model=""
+  local launch_json=""
+  local launch_err=""
+
+  if [[ -n "${SERF_MODEL:-}" ]]; then
+    resolved_model="$SERF_MODEL"
+    printf '%s\n' "{\"event\":\"policy_decision\",\"name\":\"serf_model_source\",\"value\":\"env\"}" >> "$telemetry_path"
+  elif command -v serf >/dev/null 2>&1; then
+    launch_json="$(mktemp)"
+    launch_err="$(mktemp)"
+    if serf launch-check --protocol serf-appwire-v1 --json --models >"$launch_json" 2>"$launch_err"; then
+      resolved_model="$(python3 - "$launch_json" <<'PY'
+import json
+import sys
+
+path = sys.argv[1]
+with open(path, "r", encoding="utf-8") as fh:
+    data = json.load(fh)
+
+models = []
+for item in data.get("models", []):
+    if item.get("provider") == "google" and item.get("model"):
+        models.append(str(item["model"]))
+
+if not models:
+    print("")
+    raise SystemExit(0)
+
+def score(model: str) -> tuple[int, str]:
+    if model.endswith("-latest"):
+        return (3, model)
+    if "gemini-2.5" in model:
+        return (2, model)
+    if "gemini-2.0" in model:
+        return (1, model)
+    return (0, model)
+
+models.sort(key=score, reverse=True)
+print(f"google/{models[0]}")
+PY
+)"
+      if [[ -n "$resolved_model" ]]; then
+        printf '%s\n' "{\"event\":\"policy_decision\",\"name\":\"serf_model_source\",\"value\":\"launchcheck_google\"}" >> "$telemetry_path"
+      else
+        printf '%s\n' "{\"event\":\"policy_decision\",\"name\":\"serf_model_source\",\"value\":\"launchcheck_no_google\"}" >> "$telemetry_path"
+      fi
+    else
+      printf '%s\n' "{\"event\":\"policy_decision\",\"name\":\"serf_model_source\",\"value\":\"launchcheck_unavailable\"}" >> "$telemetry_path"
+    fi
+    rm -f "$launch_json" "$launch_err"
+  fi
+
+  if [[ -z "$resolved_model" ]]; then
+    return 1
+  fi
+
+  SERF_MODEL="$resolved_model"
+  export SERF_MODEL
+  return 0
+}
+
 manifest_hash_for_dir() {
   python3 - "$1" <<'PY'
 import hashlib, pathlib, sys
@@ -150,12 +212,6 @@ events_path="$out_dir/events.ndjson"
 error_failure_class=""
 error_message=""
 error_recovery_hint=""
-serf_max_rounds="${SERF_MAX_ROUNDS:-}"
-if [[ -z "$serf_max_rounds" ]]; then
-  serf_max_rounds="$(python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); print(data.get("constraints", {}).get("max_turns", 3))' "$job_envelope")"
-fi
-serf_state_dir="$out_dir/serf-state"
-mkdir -p "$serf_state_dir"
 
 serf_present=false
 if command -v serf >/dev/null 2>&1; then
@@ -166,12 +222,23 @@ else
 fi
 
 serf_model="${SERF_MODEL:-}"
+if [[ -z "$serf_model" ]]; then
+  if resolve_serf_model; then
+    serf_model="${SERF_MODEL:-}"
+  fi
+fi
 
 if [[ "$dry_run" == true || "$no_serf" == true || "$serf_present" == false || -z "$serf_model" ]]; then
   if [[ -z "$serf_model" ]]; then
-    failure_class="missing_serf_model"
-    recovery_mode="inspect_manually"
-    failure_message="SERF_MODEL is not configured."
+    if [[ -n "${GEMINI_API_KEY:-}" ]]; then
+      failure_class="google_provider_unavailable"
+      recovery_mode="inspect_manually"
+      failure_message="GEMINI_API_KEY is present but no launchable google provider was discovered."
+    else
+      failure_class="missing_serf_model"
+      recovery_mode="inspect_manually"
+      failure_message="SERF_MODEL is not configured."
+    fi
   elif [[ "$serf_present" == false ]]; then
     failure_class="serf_binary_missing"
     recovery_mode="inspect_manually"

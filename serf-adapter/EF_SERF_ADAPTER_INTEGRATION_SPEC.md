@@ -28,6 +28,7 @@ The Serf adapter is a VM-side contract and orchestration layer that prepares a S
 - Render the MPC prompt artifact.
 - Validate envelopes and manifests.
 - Select a safe Serf invocation only when locally proven.
+- Prefer a launchable Google model from `serf launch-check --json --models` when the local Serf config exposes one.
 - Fall back to a salvage path when no safe invocation is detected.
 
 ### Real Serf CLI contract
@@ -99,6 +100,13 @@ These are wrapper-era assumptions only and must not be treated as Serf-native fa
 - `SWE_AGENT_SUBMISSION`
 - built-in bash `-n` enforcement
 - hard grep denial
+
+## Model resolution rule
+
+- If `SERF_MODEL` is already set, use it.
+- If `SERF_MODEL` is empty and `GEMINI_API_KEY` is present, probe `serf launch-check --json --models`.
+- If launch-check exposes a google provider, prefer the best launchable Google model from that roster.
+- If no launchable google provider is available, salvage rather than guessing a model the local Serf instance cannot run.
 
 ## TDAD and AWARE policy role
 

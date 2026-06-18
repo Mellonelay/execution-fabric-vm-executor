@@ -40,9 +40,10 @@ Serf lives behind the VM executor and adapter boundary, not inside the Worker ro
   - `/root/.serf/launch.env`
   - `/root/.mellonelay-serf.env`
   - `/root/.mellonelay-gpt-action.env`
-- If `SERF_MODEL` is still empty but `GEMINI_API_KEY` is present, the adapter defaults to `google/gemini-2.5-pro`.
+- If `SERF_MODEL` is still empty, the adapter probes `serf launch-check --json --models` and prefers the best launchable Google model when Serf has a configured google provider.
+- If no launchable google provider is available, the adapter salvages instead of guessing a model that Serf cannot run.
 - If `GOOGLE_API_KEY` is missing but `GEMINI_API_KEY` is present, the adapter exports `GOOGLE_API_KEY` from it.
-- The adapter logs presence only: `SERF_MODEL`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and whether an env file loaded.
+- The adapter logs presence only: `SERF_MODEL`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, whether an env file loaded, and whether the model came from env or launch-check.
 - The adapter also logs `serf_max_rounds` and `serf_state_dir` as operational metadata.
 
 ## Deprecated wrapper-era assumptions
