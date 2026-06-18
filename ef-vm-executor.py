@@ -63,6 +63,8 @@ POLL_SECONDS = float(os.environ.get("EF_VM_POLL_SECONDS", "3"))
 SHELL_EXEC_DEFAULT_TIMEOUT_SECONDS = int(os.environ.get("EF_VM_SHELL_TIMEOUT_SECONDS", "120"))
 SHELL_EXEC_MAX_TIMEOUT_SECONDS = int(os.environ.get("EF_VM_MAX_SHELL_TIMEOUT_SECONDS", "600"))
 GENERIC_MAX_TIMEOUT_SECONDS = int(os.environ.get("EF_VM_GENERIC_MAX_TIMEOUT_SECONDS", "120"))
+SERF_EXEC_ALLOWED_ROOTS = ("/tmp", "/root/repos", "/root/ipbl-hunt/source-discovery")
+SERF_EXEC_FORBIDDEN_ROOTS = ("/", "/root", "/etc", "/var", "/usr")
 
 LOG_DIR = Path("/root/execution-fabric-vm-executor/logs")
 LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -104,6 +106,28 @@ def run_shell(label, script, timeout=60):
         "stdout": proc.stdout[-12000:],
         "stderr": proc.stderr[-12000:],
     }
+
+def tail_text(value, limit=12000):
+    if not isinstance(value, str):
+        return ""
+    return value[-limit:]
+
+def load_json_file(path):
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+def is_approved_serf_root(repo_root):
+    if not repo_root:
+        return False
+    root = os.path.realpath(repo_root)
+    if root.startswith("/root/execution-fabric-worker"):
+        return os.environ.get("EF_SERF_ALLOW_WORKER_REPO", "0") == "1"
+    if root in SERF_EXEC_FORBIDDEN_ROOTS:
+        return False
+    for prefix in SERF_EXEC_ALLOWED_ROOTS:
+        if root == prefix or root.startswith(prefix + os.sep):
+            return True
+    return False
 
 def execute_job(job):
     payload = json.loads(job.get("payload_json") or "{}")
@@ -220,32 +244,73 @@ set -o pipefail
         if not job_envelope_path:
             return "failed", {}, "serf_exec requires args.job_envelope or args.job_envelope_json"
 
-        if mode not in {"dry-run", "no-serf", "real-smoke"}:
+        if mode not in {"dry-run", "no-serf", "real-smoke", "approved-repo"}:
             return "failed", {}, f"invalid serf_exec mode: {mode}"
 
-        if mode == "real-smoke" and os.environ.get("EF_SERF_ALLOW_REAL_REPO", "0") != "1":
-            try:
-                with open(job_envelope_path, "r", encoding="utf-8") as f:
-                    envelope = json.load(f)
-                repo_root = str((envelope.get("repo") or {}).get("root") or "")
-            except Exception:
-                repo_root = ""
-            if not repo_root.startswith("/tmp/ef-serf-"):
-                return "completed", {
+        if "SERF_ENV_FILE" not in os.environ:
+            os.environ["SERF_ENV_FILE"] = "/root/.graphify.env"
+
+        try:
+            envelope = load_json_file(job_envelope_path)
+        except Exception as exc:
+            return "failed", {
+                "label": "serf_exec",
+                "returncode": 1,
+                "stdout": "",
+                "stderr": "",
+                "result_envelope": "",
+                "mode": mode,
+                "policy": "blocked",
+            }, f"invalid_job_envelope:{type(exc).__name__}:{exc}"
+
+        repo_root = str((envelope.get("repo") or {}).get("root") or "")
+        allow_deploy = bool((envelope.get("constraints") or {}).get("allow_deploy", False))
+
+        if allow_deploy and os.environ.get("EF_SERF_ALLOW_DEPLOY", "0") != "1":
+            return "failed", {
+                "label": "serf_exec",
+                "returncode": 1,
+                "stdout": "",
+                "stderr": "",
+                "result_envelope": "",
+                "mode": mode,
+                "policy": "blocked",
+            }, "policy_blocked:deploy_not_allowed"
+
+        if mode == "approved-repo":
+            if not is_approved_serf_root(repo_root):
+                return "failed", {
                     "label": "serf_exec",
-                    "returncode": 0,
+                    "returncode": 1,
                     "stdout": "",
                     "stderr": "",
-                    "blocked": True,
-                    "reason": "real_repo_refused",
                     "result_envelope": "",
-                }, None
+                    "mode": mode,
+                    "policy": "blocked",
+                }, "policy_blocked:unapproved_repo_root"
+            mode = "real-smoke"
+        elif mode == "real-smoke" and not is_approved_serf_root(repo_root):
+            return "failed", {
+                "label": "serf_exec",
+                "returncode": 1,
+                "stdout": "",
+                "stderr": "",
+                "result_envelope": "",
+                "mode": mode,
+                "policy": "blocked",
+            }, "policy_blocked:unapproved_repo_root"
+
+        serf_timeout = int(args.get("timeout") or args.get("timeout_seconds") or timeout)
+        if serf_timeout < 1:
+            serf_timeout = 1
+        if serf_timeout > 600:
+            serf_timeout = 600
 
         result = run_shell("serf_exec", f"""
 set -Eeuo pipefail
 cd /root/execution-fabric-vm-executor
 bash serf-adapter/bin/ef-serf-local-wrapper.sh --job-envelope {shlex.quote(job_envelope_path)} --mode {shlex.quote(mode)}
-""", timeout)
+""", serf_timeout)
 
         wrapper_json = {}
         try:
@@ -258,6 +323,8 @@ bash serf-adapter/bin/ef-serf-local-wrapper.sh --job-envelope {shlex.quote(job_e
         result["wrapper_mode"] = wrapper_json.get("mode", mode)
         result["wrapper_status"] = wrapper_json.get("status", "")
         result["wrapper_failure_class"] = wrapper_json.get("failure_class", "")
+        result["mode"] = mode
+        result["policy"] = "allowed"
         if tmp_job is not None:
             try:
                 os.unlink(tmp_job.name)
