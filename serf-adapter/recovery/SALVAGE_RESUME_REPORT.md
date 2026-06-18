@@ -13,6 +13,11 @@
 - `stderr_sha256`
 - `recommended_recovery_mode`
 - `safe_resume_command`
+- `serf_model_name` (name only; never print the value)
+- `repo_root`
+- `compiled_prompt_path`
+- `stdout_path`
+- `events_path`
 
 ## Recovery modes
 
@@ -24,6 +29,6 @@
 
 ## Notes
 
-- Salvage reports are written when Serf is unavailable, unsafe, or explicitly disabled.
+- Salvage reports are written when Serf is unavailable, unsafe, explicitly disabled, or `SERF_MODEL` is missing.
+- `--output-schema` is inline JSON only; file paths are not valid.
 - The report must preserve enough data to resume deterministically or forfeit safely.
-

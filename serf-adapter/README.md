@@ -17,6 +17,29 @@ Until a future approved integration exists, the active path remains:
 
 Serf lives behind the VM executor and adapter boundary, not inside the Worker router.
 
+## Real Serf CLI contract
+
+- Build with `make build`.
+- Run as `serf --model <provider/model> [flags] <prompt>`.
+- Prompt input may be passed as arguments or piped via stdin.
+- Use `--dir <path>` for the working directory hint.
+- Use `--verbose` to emit NDJSON telemetry to stderr.
+- stdout is final result text only.
+- Sessions auto-save under `.serf/sessions/`.
+- `SERF_MODEL` may supply the default `provider/model`.
+- `--output-schema` accepts inline JSON only, not a file path.
+
+## Deprecated wrapper-era assumptions
+
+These are not native Serf facts and must not be treated as such unless the local environment proves them:
+
+- `--problem_statement.path`
+- `.traj`
+- `.forge/resume.md`
+- `SWE_AGENT_SUBMISSION`
+- built-in bash `-n` enforcement
+- hard grep denial
+
 ## Package contents
 
 - `bin/` contains the adapter wrapper, prompt renderer, envelope validator, and graphify retrieval hook.
@@ -36,4 +59,4 @@ Serf lives behind the VM executor and adapter boundary, not inside the Worker ro
 - Do not add `serf_exec` to the Worker yet.
 - Do not collapse research, workflow, VM, ops, graph, or skill paths under `/agent/create`.
 - Do not execute raw shell commands from the renderer.
-
+- Do not treat deprecated wrapper assumptions as Serf-native features.

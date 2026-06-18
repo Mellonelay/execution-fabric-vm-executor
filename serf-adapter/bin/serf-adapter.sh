@@ -38,6 +38,7 @@ fi
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 adapter_root="$(cd "$script_dir/.." && pwd)"
+repo_root="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["repo"]["root"])' "$job_envelope")"
 manifest_hash_for_dir() {
   python3 - "$1" <<'PY'
 import hashlib, pathlib, sys
@@ -62,74 +63,82 @@ mkdir -p "$out_dir"
 mkdir -p "$(dirname "$telemetry_path")"
 mkdir -p "$(dirname "$manifest_path")"
 mkdir -p "$(dirname "$salvage_report_path")"
+mkdir -p "$repo_root/.serf/sessions"
 
 echo "{\"event\":\"run_started\",\"job_id\":\"$job_id\",\"step_id\":\"$step_id\",\"run_nonce\":\"$run_nonce\"}" >> "$telemetry_path"
 echo "{\"event\":\"envelope_loaded\",\"job_id\":\"$job_id\",\"step_id\":\"$step_id\",\"run_nonce\":\"$run_nonce\"}" >> "$telemetry_path"
 
 python3 "$script_dir/mpc-renderer.py" --job-envelope "$job_envelope" >/tmp/serf-render.stdout.$$ 2>/tmp/serf-render.stderr.$$ || true
-cat /tmp/serf-render.stdout.$$ >> "$telemetry_path" || true
 
 compiled_prompt_path="$out_dir/compiled_prompt.md"
 echo "{\"event\":\"prompt_rendered\",\"compiled_prompt_path\":\"$compiled_prompt_path\"}" >> "$telemetry_path"
 
 serf_status="salvaged_partial"
 exit_code=0
-stdout_path="$out_dir/serf.stdout.txt"
-stderr_path="$out_dir/serf.stderr.txt"
+stdout_path="$out_dir/stdout.txt"
+events_path="$out_dir/events.ndjson"
 : > "$stdout_path"
-: > "$stderr_path"
+: > "$events_path"
 
-safe_invocation=false
+serf_present=false
 if command -v serf >/dev/null 2>&1; then
+  serf_present=true
   echo "{\"event\":\"serf_detected\",\"present\":true}" >> "$telemetry_path"
-  help_text="$(serf --help 2>&1 || true)"
-  if grep -q -- '--problem_statement.path' <<<"$help_text"; then
-    safe_invocation=true
-    echo "{\"event\":\"serf_invocation_selected\",\"mode\":\"problem_statement.path\"}" >> "$telemetry_path"
-  elif grep -qiE 'stdin|standard input|--input' <<<"$help_text"; then
-    safe_invocation=true
-    echo "{\"event\":\"serf_invocation_selected\",\"mode\":\"stdin_or_input\"}" >> "$telemetry_path"
-  else
-    echo "{\"event\":\"serf_invocation_selected\",\"mode\":\"none_safe_found\"}" >> "$telemetry_path"
-  fi
 else
   echo "{\"event\":\"serf_detected\",\"present\":false}" >> "$telemetry_path"
 fi
 
-if [[ "$dry_run" == true || "$no_serf" == true || "$safe_invocation" == false ]]; then
+serf_model="${SERF_MODEL:-}"
+if [[ -n "$serf_model" ]]; then
+  echo "{\"event\":\"policy_decision\",\"name\":\"serf_model_present\",\"allowed\":true}" >> "$telemetry_path"
+else
+  echo "{\"event\":\"policy_decision\",\"name\":\"serf_model_present\",\"allowed\":false}" >> "$telemetry_path"
+fi
+
+if [[ "$dry_run" == true || "$no_serf" == true || "$serf_present" == false || -z "$serf_model" ]]; then
+  if [[ -z "$serf_model" ]]; then
+    failure_class="missing_serf_model"
+    recovery_mode="inspect_manually"
+    failure_message="SERF_MODEL is not configured."
+  elif [[ "$serf_present" == false ]]; then
+    failure_class="serf_binary_missing"
+    recovery_mode="inspect_manually"
+    failure_message="serf binary is not installed."
+  else
+    failure_class="serf_not_executed"
+    recovery_mode="retry_same_adapter"
+    failure_message="Serf execution was intentionally skipped."
+  fi
   cat > "$salvage_report_path" <<EOF
 # Salvage Resume Report
 
 - job_id: $job_id
 - step_id: $step_id
 - run_nonce: $run_nonce
-- failure_class: serf_unavailable_or_disabled
+- failure_class: $failure_class
 - last_checkpoint: prompt_rendered
 - modified_files: []
 - artifact_manifest: $manifest_path
 - stdout_sha256: none
 - stderr_sha256: none
-- recommended_recovery_mode: retry_same_adapter
-- safe_resume_command: bash serf-adapter/bin/serf-adapter.sh --job-envelope $job_envelope
+- recommended_recovery_mode: $recovery_mode
+- safe_resume_command: SERF_MODEL=<provider/model> bash serf-adapter/bin/serf-adapter.sh --job-envelope $job_envelope
 EOF
   manifest_sha="none"
   stdout_sha="none"
   stderr_sha="none"
 else
-  if grep -q -- '--problem_statement.path' <<<"$help_text"; then
-    serf --problem_statement.path "$compiled_prompt_path" >"$stdout_path" 2>"$stderr_path" || exit_code=$?
-  else
-    serf <"$compiled_prompt_path" >"$stdout_path" 2>"$stderr_path" || exit_code=$?
-  fi
+  echo "{\"event\":\"serf_invocation_selected\",\"mode\":\"stdin_prompt\"}" >> "$telemetry_path"
+  cat "$compiled_prompt_path" | serf --model "$serf_model" --dir "$repo_root" --verbose >"$stdout_path" 2>"$events_path" || exit_code=$?
   if [[ $exit_code -ne 0 ]]; then
     serf_status="failed"
   else
     serf_status="success"
   fi
   sha256sum "$stdout_path" | awk '{print $1}' > /tmp/serf-stdout.sha.$$
-  sha256sum "$stderr_path" | awk '{print $1}' > /tmp/serf-stderr.sha.$$
+  sha256sum "$events_path" | awk '{print $1}' > /tmp/serf-events.sha.$$
   stdout_sha="$(cat /tmp/serf-stdout.sha.$$)"
-  stderr_sha="$(cat /tmp/serf-stderr.sha.$$)"
+  stderr_sha="$(cat /tmp/serf-events.sha.$$)"
   manifest_sha="$(manifest_hash_for_dir "$out_dir")"
   cat > "$salvage_report_path" <<EOF
 # Salvage Resume Report
@@ -144,11 +153,11 @@ else
 - stdout_sha256: $stdout_sha
 - stderr_sha256: $stderr_sha
 - recommended_recovery_mode: retry_same_adapter
-- safe_resume_command: bash serf-adapter/bin/serf-adapter.sh --job-envelope $job_envelope
+- safe_resume_command: SERF_MODEL=<provider/model> bash serf-adapter/bin/serf-adapter.sh --job-envelope $job_envelope
 EOF
 fi
 
-if [[ "$dry_run" == true || "$no_serf" == true || "$safe_invocation" == false ]]; then
+if [[ "$dry_run" == true || "$no_serf" == true || "$serf_present" == false || -z "$serf_model" ]]; then
   stdout_sha="none"
   stderr_sha="none"
   manifest_sha="$(manifest_hash_for_dir "$out_dir")"
@@ -163,7 +172,7 @@ cat > "$manifest_path" <<EOF
   "files": [
     {"path":"$compiled_prompt_path","sha256":"$(sha256sum "$compiled_prompt_path" | awk '{print $1}')","size_bytes":$(stat -c '%s' "$compiled_prompt_path"),"kind":"compiled_prompt"},
     {"path":"$stdout_path","sha256":"$stdout_sha","size_bytes":$(stat -c '%s' "$stdout_path" 2>/dev/null || echo 0),"kind":"stdout"},
-    {"path":"$stderr_path","sha256":"$stderr_sha","size_bytes":$(stat -c '%s' "$stderr_path" 2>/dev/null || echo 0),"kind":"stderr"},
+    {"path":"$events_path","sha256":"$stderr_sha","size_bytes":$(stat -c '%s' "$events_path" 2>/dev/null || echo 0),"kind":"events"},
     {"path":"$salvage_report_path","sha256":"$(sha256sum "$salvage_report_path" | awk '{print $1}')","size_bytes":$(stat -c '%s' "$salvage_report_path"),"kind":"salvage_report"}
   ],
   "git": {

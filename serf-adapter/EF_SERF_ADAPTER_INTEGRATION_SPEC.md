@@ -30,6 +30,17 @@ The Serf adapter is a VM-side contract and orchestration layer that prepares a S
 - Select a safe Serf invocation only when locally proven.
 - Fall back to a salvage path when no safe invocation is detected.
 
+### Real Serf CLI contract
+
+- Build with `make build`.
+- Invoke as `serf --model <provider/model> [flags] <prompt>`.
+- Allow prompt text via stdin or arguments.
+- Use `--dir <path>` for the working directory hint.
+- Use `--verbose` for NDJSON telemetry on stderr.
+- Keep stdout as final result text only.
+- Treat `.serf/sessions/` as the native persistence location.
+- Treat `--output-schema` as inline JSON only.
+
 ### MPC renderer responsibility
 
 - Compile prompt artifacts from the job envelope and template.
@@ -78,6 +89,17 @@ The artifact manifest records the deterministic file set produced during the ada
 - Record why fallback was used, its scope, and its bounds.
 - Do not hard-block raw grep/find in the MVP.
 
+## Deprecated assumptions
+
+These are wrapper-era assumptions only and must not be treated as Serf-native facts unless locally proven:
+
+- `--problem_statement.path`
+- `.traj`
+- `.forge/resume.md`
+- `SWE_AGENT_SUBMISSION`
+- built-in bash `-n` enforcement
+- hard grep denial
+
 ## TDAD and AWARE policy role
 
 - TDAD defines the red/green verification loop before any future runtime integration.
@@ -90,4 +112,3 @@ The artifact manifest records the deterministic file set produced during the ada
 - No `/agent/create` expansion.
 - No `/vm/jobs/*` behavior changes.
 - No deployment from this package.
-
