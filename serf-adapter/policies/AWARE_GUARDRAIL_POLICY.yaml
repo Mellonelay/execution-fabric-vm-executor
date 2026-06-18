@@ -1,0 +1,47 @@
+policy_name: AWARE_GUARDRAIL_POLICY
+version: v1
+
+prohibited_actions:
+  - mutate_worker_runtime_routing
+  - deploy_without_approval
+  - print_secrets
+  - execute_raw_shell_from_prompt_renderer
+  - collapse_agent_create_into_universal_dispatcher
+
+allowed_execution_boundaries:
+  - vm_executor_local_only
+  - adapter_materialization_only
+  - envelope_validation_only
+  - artifact_generation_only
+
+secret_handling:
+  redact_values: true
+  allow_presence_reporting_only: true
+  disallow_export: true
+
+file_mutation_rules:
+  - only_serf_adapter_tree
+  - optional_worker_pointer_doc_only
+  - no_worker_runtime_edits
+
+deployment_rules:
+  - no_deploy_in_serf_adapter_materialization
+  - future_deploy_requires_explicit_approval
+
+escalation_conditions:
+  - schema_validation_failure
+  - missing_required_artifact
+  - unsafe_serf_invocation
+  - nonce_mismatch
+  - worker_route_change_attempt
+
+reversibility_classes:
+  - local_only
+  - snapshot_restore
+  - git_revertable
+
+human_approval_required_for:
+  - worker_runtime_changes
+  - adding_serf_exec
+  - any_deploy_action
+

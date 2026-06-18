@@ -1,0 +1,28 @@
+{
+  "schema": "ef.serf.result.v1",
+  "job_id": "job-ef-serf-001",
+  "step_id": "step-01",
+  "run_nonce": "nonce-20260618-ef-serf",
+  "status": "salvaged_partial",
+  "exit_code": 0,
+  "started_at": "2026-06-18T12:30:01Z",
+  "completed_at": "2026-06-18T12:30:02Z",
+  "artifact_manifest_sha256": "sha256-example-manifest",
+  "stdout_sha256": "sha256-example-stdout",
+  "stderr_sha256": "sha256-example-stderr",
+  "validation": {
+    "syntax_passed": true,
+    "tests_passed": false,
+    "build_passed": false,
+    "policy_passed": true,
+    "envelope_valid": true
+  },
+  "telemetry_path": "/tmp/ef-serf-example-output/telemetry.ndjson",
+  "salvage_report_path": "/tmp/ef-serf-example-output/salvage-report.md",
+  "error": {
+    "failure_class": "serf_unavailable_or_disabled",
+    "message": "Serf was not executed; adapter returned a salvage-only result.",
+    "recovery_hint": "retry_same_adapter"
+  }
+}
+

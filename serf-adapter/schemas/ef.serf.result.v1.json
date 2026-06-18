@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "schema": "ef.serf.result.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "job_id", "step_id", "run_nonce", "status", "exit_code"],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "ef.serf.result.v1"
+    },
+    "job_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "step_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_nonce": {
+      "type": "string",
+      "minLength": 8
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "success",
+        "failed",
+        "timeout",
+        "policy_blocked",
+        "format_exhausted",
+        "cost_exhausted",
+        "salvaged_partial",
+        "forfeit"
+      ]
+    },
+    "exit_code": {
+      "type": "integer"
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "completed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "artifact_manifest_sha256": {
+      "type": "string"
+    },
+    "stdout_sha256": {
+      "type": "string"
+    },
+    "stderr_sha256": {
+      "type": "string"
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "syntax_passed": { "type": "boolean" },
+        "tests_passed": { "type": "boolean" },
+        "build_passed": { "type": "boolean" },
+        "policy_passed": { "type": "boolean" },
+        "envelope_valid": { "type": "boolean" }
+      }
+    },
+    "telemetry_path": {
+      "type": "string"
+    },
+    "salvage_report_path": {
+      "type": "string"
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "failure_class": { "type": "string" },
+        "message": { "type": "string" },
+        "recovery_hint": { "type": "string" }
+      }
+    }
+  }
+}
+

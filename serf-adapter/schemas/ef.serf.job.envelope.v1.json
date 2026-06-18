@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "schema": "ef.serf.job.envelope.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "job_id", "step_id", "run_nonce", "task", "constraints", "artifacts"],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "ef.serf.job.envelope.v1"
+    },
+    "job_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "step_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_nonce": {
+      "type": "string",
+      "minLength": 8
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "requested_by": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "user_id": { "type": "string" },
+        "actor": { "type": "string" },
+        "source": { "type": "string" }
+      }
+    },
+    "repo": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "root": { "type": "string" },
+        "branch": { "type": "string" },
+        "commit": { "type": "string" },
+        "dirty_allowed": { "type": "boolean" }
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "objective", "prompt_artifact_path", "compiled_ir_path", "target_executor"],
+      "properties": {
+        "title": { "type": "string" },
+        "objective": { "type": "string" },
+        "prompt_artifact_path": { "type": "string" },
+        "compiled_ir_path": { "type": "string" },
+        "target_executor": { "type": "string" }
+      }
+    },
+    "constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_cost_usd", "max_turns", "timeout_seconds", "allowed_paths", "forbidden_paths", "allow_network", "allow_deploy"],
+      "properties": {
+        "max_cost_usd": { "type": "number", "minimum": 0 },
+        "max_turns": { "type": "integer", "minimum": 1 },
+        "timeout_seconds": { "type": "integer", "minimum": 1 },
+        "allowed_paths": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "forbidden_paths": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "allow_network": { "type": "boolean" },
+        "allow_deploy": { "type": "boolean" }
+      }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "syntax": { "type": "boolean" },
+        "tests": { "type": "boolean" },
+        "build": { "type": "boolean" },
+        "policy": { "type": "boolean" }
+      }
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["output_dir", "manifest_path", "telemetry_path", "salvage_report_path"],
+      "properties": {
+        "output_dir": { "type": "string" },
+        "manifest_path": { "type": "string" },
+        "telemetry_path": { "type": "string" },
+        "salvage_report_path": { "type": "string" }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "aware_policy_path": { "type": "string" },
+        "tdad_matrix_path": { "type": "string" },
+        "graphify_policy_path": { "type": "string" }
+      }
+    }
+  }
+}
+

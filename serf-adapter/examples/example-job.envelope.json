@@ -1,0 +1,57 @@
+{
+  "schema": "ef.serf.job.envelope.v1",
+  "job_id": "job-ef-serf-001",
+  "step_id": "step-01",
+  "run_nonce": "nonce-20260618-ef-serf",
+  "created_at": "2026-06-18T12:30:00Z",
+  "requested_by": {
+    "user_id": "local-operator",
+    "actor": "Codex",
+    "source": "vm-executor"
+  },
+  "repo": {
+    "root": "/root/execution-fabric-vm-executor",
+    "branch": "main",
+    "commit": "231f374",
+    "dirty_allowed": false
+  },
+  "task": {
+    "title": "Serf adapter foundation",
+    "objective": "Materialize Serf contracts without running Serf unless safely detected",
+    "prompt_artifact_path": "/tmp/ef-serf-example-output/compiled_prompt.md",
+    "compiled_ir_path": "/tmp/ef-serf-example-output/compiled_prompt.md",
+    "target_executor": "serf-adapter"
+  },
+  "constraints": {
+    "max_cost_usd": 0,
+    "max_turns": 1,
+    "timeout_seconds": 60,
+    "allowed_paths": [
+      "/root/execution-fabric-vm-executor/serf-adapter"
+    ],
+    "forbidden_paths": [
+      "/root/execution-fabric-worker/index.js",
+      "/root/execution-fabric-worker/wrangler.toml"
+    ],
+    "allow_network": false,
+    "allow_deploy": false
+  },
+  "validation": {
+    "syntax": true,
+    "tests": true,
+    "build": true,
+    "policy": true
+  },
+  "artifacts": {
+    "output_dir": "/tmp/ef-serf-example-output",
+    "manifest_path": "/tmp/ef-serf-example-output/artifact-manifest.json",
+    "telemetry_path": "/tmp/ef-serf-example-output/telemetry.ndjson",
+    "salvage_report_path": "/tmp/ef-serf-example-output/salvage-report.md"
+  },
+  "policy": {
+    "aware_policy_path": "/root/execution-fabric-vm-executor/serf-adapter/policies/AWARE_GUARDRAIL_POLICY.yaml",
+    "tdad_matrix_path": "/root/execution-fabric-vm-executor/serf-adapter/verification/TDAD_VERIFICATION_MATRIX.json",
+    "graphify_policy_path": "/root/execution-fabric-vm-executor/serf-adapter/graphify/GRAPHIFY_SMART_RETRIEVAL_HOOK.md"
+  }
+}
+

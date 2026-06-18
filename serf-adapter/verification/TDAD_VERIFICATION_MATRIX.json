@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "schema": "ef.serf.tdad.verification.matrix.v1",
+  "categories": [
+    "syntax",
+    "unit_tests",
+    "integration_tests",
+    "build",
+    "policy",
+    "artifact_manifest",
+    "result_envelope",
+    "rollback_readiness",
+    "no_worker_route_mutation"
+  ]
+}
+
