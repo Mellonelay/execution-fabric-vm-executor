@@ -4,9 +4,9 @@
 
 The Serf adapter foundation was materialized locally under `serf-adapter/` only.
 The wrapper now targets the real Serf CLI contract: stdin prompt, `--model`, `--dir`, and `--verbose`, with stdout reserved for final text and stderr reserved for NDJSON telemetry.
-Safe env auto-loading is enabled with `SERF_ENV_FILE` plus fallback paths; the loader continues until it finds a usable Serf env source and logs only presence for `SERF_MODEL`, `GEMINI_API_KEY`, and `GOOGLE_API_KEY`.
+Safe env auto-loading is enabled with `SERF_ENV_FILE` plus fallback paths; the loader continues until it finds a usable Serf env source and logs only presence for `SERF_MODEL`, `GEMINI_API_KEY`, and `GOOGLE_API_KEY`. The fallback list now includes `/root/.graphify.env` before the legacy action-env path.
 Model resolution now probes `serf launch-check --json --models` and prefers a launchable Google model when Serf actually exposes a configured google provider; otherwise the adapter salvages instead of guessing.
-The adapter also supports `--diagnose-env`, timeout classification, and an explicit opt-in `EF_SERF_ALLOW_GEMINI_DEFAULT=1` fallback for environments that have a Gemini key but no resolved model.
+The adapter also supports `--diagnose-env`, timeout classification, and an explicit opt-in `EF_SERF_ALLOW_GEMINI_DEFAULT=1` fallback for environments that have a Gemini key but no resolved model. Zero-exit runs now require non-empty final stdout or a recoverable `COMMUNICATE` result; empty stdout with `TURN_LIMIT` is classified as failure.
 Real runs are bounded with `--max-rounds` from `constraints.max_turns` or default `3`, and a dedicated `--state-dir "$out_dir/serf-state"` is used for session state.
 
 ## Confirmed boundaries

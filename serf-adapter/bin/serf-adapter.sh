@@ -68,6 +68,7 @@ load_serf_env() {
       "/root/.serf/env"
       "/root/.serf/launch.env"
       "/root/.mellonelay-serf.env"
+      "/root/.graphify.env"
       "/root/.mellonelay-gpt-action.env"
     )
   fi
@@ -159,6 +160,79 @@ PY
   SERF_MODEL="$resolved_model"
   export SERF_MODEL
   return 0
+}
+
+summarize_serf_events() {
+  python3 - "$1" <<'PY'
+import collections
+import json
+import sys
+
+path = sys.argv[1]
+counts = collections.Counter()
+turn_limit = False
+final_text = ""
+
+
+def first_text(obj):
+    for key in ("text", "message", "content", "output", "result", "final", "summary", "value"):
+        value = obj.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    for key in ("data", "payload", "response"):
+        value = obj.get(key)
+        if isinstance(value, dict):
+            text = first_text(value)
+            if text:
+                return text
+    return ""
+
+
+with open(path, "r", encoding="utf-8", errors="replace") as fh:
+    for raw_line in fh:
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except Exception:
+            counts["NON_JSON"] += 1
+            continue
+        kind = obj.get("kind") or obj.get("event") or obj.get("type") or obj.get("name") or "UNKNOWN"
+        kind = str(kind).upper()
+        counts[kind] += 1
+        if kind == "TURN_LIMIT":
+            turn_limit = True
+        if kind == "COMMUNICATE" and not final_text:
+            text = first_text(obj)
+            if text:
+                final_text = text
+
+print(json.dumps({"turn_limit": turn_limit, "final_text": final_text, "counts": dict(counts)}))
+PY
+}
+
+set_stdout_from_events_if_needed() {
+  local summary_json_file="$1"
+  local stdout_file="$2"
+  python3 - "$summary_json_file" "$stdout_file" <<'PY'
+import json
+import sys
+
+summary_path = sys.argv[1]
+stdout_path = sys.argv[2]
+
+with open(summary_path, "r", encoding="utf-8") as fh:
+    summary = json.load(fh)
+
+if not summary.get("turn_limit"):
+    final_text = summary.get("final_text", "")
+    if final_text:
+        with open(stdout_path, "w", encoding="utf-8") as out:
+            out.write(final_text)
+            if not final_text.endswith("\n"):
+                out.write("\n")
+PY
 }
 
 diagnose_env_only() {
@@ -332,6 +406,25 @@ else
   else
     bash -lc "$serf_cmd" || exit_code=$?
   fi
+  event_summary_path="$(mktemp)"
+  summarize_serf_events "$events_path" > "$event_summary_path"
+  turn_limit_present="$(python3 -c 'import json,sys; print("true" if json.load(open(sys.argv[1])).get("turn_limit") else "false")' "$event_summary_path")"
+  recovered_stdout="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("final_text", ""))' "$event_summary_path")"
+  if [[ $exit_code -eq 0 && -z "$(tr -d '\r\n[:space:]' < "$stdout_path")" ]]; then
+    if [[ "$turn_limit_present" == true ]]; then
+      serf_status="failed"
+      error_failure_class="turn_limit_empty_result"
+      error_message="serf reached the turn limit without producing final stdout."
+      error_recovery_hint="retry_same_adapter"
+    elif [[ -n "$recovered_stdout" ]]; then
+      set_stdout_from_events_if_needed "$event_summary_path" "$stdout_path"
+    else
+      serf_status="failed"
+      error_failure_class="serf_output_schema_error"
+      error_message="serf exited successfully but produced no final stdout or recoverable communicate result."
+      error_recovery_hint="inspect_manually"
+    fi
+  fi
   if [[ $exit_code -ne 0 ]]; then
     serf_status="failed"
     if [[ $exit_code -eq 124 || $exit_code -eq 137 ]]; then
@@ -363,12 +456,13 @@ else
       error_message="serf exited with a non-zero status."
       error_recovery_hint="inspect_manually"
     fi
-  else
+  elif [[ "$serf_status" != "failed" ]]; then
     serf_status="success"
     error_failure_class=""
     error_message=""
     error_recovery_hint=""
   fi
+  rm -f "$event_summary_path"
   sha256sum "$stdout_path" | awk '{print $1}' > /tmp/serf-stdout.sha.$$
   sha256sum "$events_path" | awk '{print $1}' > /tmp/serf-events.sha.$$
   stdout_sha="$(cat /tmp/serf-stdout.sha.$$)"

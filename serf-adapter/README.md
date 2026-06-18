@@ -39,6 +39,7 @@ Serf lives behind the VM executor and adapter boundary, not inside the Worker ro
   - `/root/.serf/env`
   - `/root/.serf/launch.env`
   - `/root/.mellonelay-serf.env`
+  - `/root/.graphify.env`
   - `/root/.mellonelay-gpt-action.env`
 - If `SERF_MODEL` is still empty, the adapter probes `serf launch-check --json --models` and prefers the best launchable Google model when Serf has a configured google provider.
 - If no launchable google provider is available, the adapter salvages instead of guessing a model that Serf cannot run.
@@ -47,6 +48,7 @@ Serf lives behind the VM executor and adapter boundary, not inside the Worker ro
 - The adapter logs presence only: `SERF_MODEL`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, whether an env file loaded, and whether the model came from env or launch-check.
 - The adapter also logs `serf_max_rounds` and `serf_state_dir` as operational metadata.
 - `--diagnose-env` prints presence-only JSON for local troubleshooting.
+- A `TURN_LIMIT` event with empty stdout is treated as a failure class, not success.
 
 ## Deprecated wrapper-era assumptions
 
