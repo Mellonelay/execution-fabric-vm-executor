@@ -1,3 +1,6 @@
+
+from serf_contract_guard import SerfContractGuard
+
 #!/usr/bin/env python3
 import json
 import shlex
@@ -5,6 +8,7 @@ import os
 import socket
 import subprocess
 import tempfile
+import threading
 
 # EF_SAFE_SUBPROCESS_RUN_PROCESS_GROUP_PATCH
 # Ensures shell_exec timeouts kill the entire spawned process group, including
@@ -71,6 +75,9 @@ LOG_DIR.mkdir(parents=True, exist_ok=True)
 LOG_FILE = LOG_DIR / "executor.log"
 
 ALLOWED = {"status", "dry_run", "list_reports", "runtime_tree", "ef_final_status", "ipbl_source_audit", "shell_exec", "serf_exec"}
+MAX_CAPTURE_BYTES = 12000
+BACKGROUND_THREADS = {}
+BACKGROUND_THREADS_LOCK = threading.Lock()
 
 def log(msg):
     line = f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())} {msg}"
@@ -93,18 +100,94 @@ def post(path, payload):
     with urllib.request.urlopen(req, timeout=45) as r:
         return json.loads(r.read().decode())
 
-def run_shell(label, script, timeout=60):
+def _tail_text(value, limit=MAX_CAPTURE_BYTES):
+    if isinstance(value, str):
+        return value[-limit:]
+    return ""
+
+def normalize_shell_env(extra_env=None):
+    env = os.environ.copy()
+    if isinstance(extra_env, dict):
+        for key, value in extra_env.items():
+            if key is None:
+                continue
+            env[str(key)] = "" if value is None else str(value)
+    return env
+
+def run_shell(label, script, timeout=60, cwd="/root", stdin_text=None, env=None):
     proc = subprocess.run(
         ["bash", "-lc", script],
         text=True,
         capture_output=True,
         timeout=timeout,
+        cwd=cwd,
+        input=stdin_text,
+        env=normalize_shell_env(env),
     )
     return {
         "label": label,
         "returncode": proc.returncode,
-        "stdout": proc.stdout[-12000:],
-        "stderr": proc.stderr[-12000:],
+        "stdout": _tail_text(proc.stdout),
+        "stderr": _tail_text(proc.stderr),
+    }
+
+def launch_background_shell(job_id, label, script, timeout=60, cwd="/root", stdin_text=None, env=None):
+    def _worker():
+        try:
+            result = run_shell(
+                label,
+                script,
+                timeout=timeout,
+                cwd=cwd,
+                stdin_text=stdin_text,
+                env=env,
+            )
+            status = "completed" if result["returncode"] == 0 else "failed"
+            error = None if result["returncode"] == 0 else f"{label} failed"
+        except subprocess.TimeoutExpired as exc:
+            result = {
+                "label": label,
+                "returncode": 124,
+                "stdout": _tail_text(getattr(exc, "output", "")),
+                "stderr": _tail_text(getattr(exc, "stderr", "")),
+                "timeout_seconds": exc.timeout,
+            }
+            status = "failed"
+            error = f"{label}_timeout_after_{exc.timeout}_seconds"
+        except Exception as exc:
+            result = {
+                "label": label,
+                "returncode": 1,
+                "stdout": "",
+                "stderr": "",
+            }
+            status = "failed"
+            error = f"background_executor_exception:{type(exc).__name__}:{exc}"[:4000]
+
+        try:
+            complete = post("/vm/jobs/complete", {
+                "job_id": job_id,
+                "status": status,
+                "result": result,
+                "error": error
+            })
+            log(f"background_completed job_id={job_id} status={status} ok={complete.get('ok')}")
+        except Exception as exc:
+            log(f"background_complete_error job_id={job_id} error={type(exc).__name__}: {exc}")
+        finally:
+            with BACKGROUND_THREADS_LOCK:
+                BACKGROUND_THREADS.pop(job_id, None)
+
+    thread = threading.Thread(target=_worker, name=f"ef-bg-{job_id}", daemon=True)
+    with BACKGROUND_THREADS_LOCK:
+        BACKGROUND_THREADS[job_id] = thread
+    thread.start()
+    return {
+        "label": label,
+        "background": True,
+        "job_id": job_id,
+        "cwd": cwd,
+        "started": True,
     }
 
 def tail_text(value, limit=12000):
@@ -130,6 +213,20 @@ def is_approved_serf_root(repo_root):
     return False
 
 def execute_job(job):
+
+    try:
+        from v4_hook import v4
+        job = v4.execute(job, {
+            "vmRouter": vmRouter,
+            "opsRouter": opsRouter,
+            "repoRouter": repoRouter,
+            "graphRouter": graphRouter,
+            "skillRouter": skillRouter
+        })
+    except Exception as e:
+        log(f"V4 fallback to legacy: {e}")
+
+
     payload = json.loads(job.get("payload_json") or "{}")
     command = payload.get("command") or job.get("command")
     timeout_ms = int(payload.get("timeout_ms") or 30000)
@@ -196,11 +293,19 @@ curl -sS -H "Authorization: Bearer ${EXECUTION_FABRIC_TOKEN}" https://worker.mlo
             except Exception:
                 args = {}
 
-        cmd = args.get("cmd") or args.get("command_text") or args.get("shell")
+        cmd = args.get("cmd") or args.get("command_text") or args.get("shell") or args.get("shell_command")
         cwd = args.get("cwd") or "/root"
         timeout = int(args.get("timeout") or args.get("timeout_seconds") or SHELL_EXEC_DEFAULT_TIMEOUT_SECONDS)
+        stdin_text = args.get("stdin")
+        env = args.get("env") if isinstance(args.get("env"), dict) else {}
+        script = args.get("script")
+        background = bool(args.get("background", False))
 
-        if not cmd or not isinstance(cmd, str):
+        if script is not None and not isinstance(script, str):
+            return "failed", {}, "shell_exec script must be a string when provided"
+        if stdin_text is not None and not isinstance(stdin_text, str):
+            return "failed", {}, "shell_exec stdin must be a string when provided"
+        if not cmd and not script:
             return "failed", {}, "shell_exec requires args.cmd"
 
         if timeout < 1:
@@ -208,11 +313,37 @@ curl -sS -H "Authorization: Bearer ${EXECUTION_FABRIC_TOKEN}" https://worker.mlo
         if timeout > SHELL_EXEC_MAX_TIMEOUT_SECONDS:
             timeout = SHELL_EXEC_MAX_TIMEOUT_SECONDS
 
-        result = run_shell("shell_exec", f"""
+        if script:
+            shell_script = script
+        else:
+            shell_script = f"""
 set -Eeuo pipefail
 cd {shlex.quote(cwd)}
 {cmd}
-""", timeout=timeout)
+"""
+
+        if background:
+            result = launch_background_shell(
+                job.get("id", ""),
+                "shell_exec",
+                shell_script,
+                timeout=timeout,
+                cwd=cwd,
+                stdin_text=stdin_text,
+                env=env,
+            )
+            result["background"] = True
+            result["timeout_seconds"] = timeout
+            return "running", result, None
+
+        result = run_shell(
+            "shell_exec",
+            shell_script,
+            timeout=timeout,
+            cwd=cwd,
+            stdin_text=stdin_text,
+            env=env,
+        )
 
         return ("completed" if result["returncode"] == 0 else "failed"), result, None if result["returncode"] == 0 else "shell_exec failed"
 
@@ -306,6 +437,7 @@ set -o pipefail
         if serf_timeout > 600:
             serf_timeout = 600
 
+        job = SerfContractGuard.normalize(job)
         result = run_shell("serf_exec", f"""
 set -Eeuo pipefail
 cd /root/execution-fabric-vm-executor
@@ -370,6 +502,10 @@ def main():
                 result = {"label": command or "unknown", "returncode": 1, "stdout": "", "stderr": ""}
                 error = f"executor_exception:{type(exc).__name__}:{exc}"[:4000]
                 log(f"job_error job_id={job_id} error={error}")
+
+            if status == "running" and isinstance(result, dict) and result.get("background") is True:
+                log(f"background_job_started job_id={job_id} command={command}")
+                continue
 
             complete = post("/vm/jobs/complete", {
                 "job_id": job_id,
