@@ -1,0 +1,24 @@
+[Unit]
+Description=Serf service state recovery and audit trail daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=serf
+Group=serf
+Environment=SERF_STATE_DIR=/var/lib/serf/workflows
+Environment=EXECUTION_AUDIT_DIR=/var/lib/serf/audit
+WorkingDirectory=/root/execution-fabric-vm-executor
+ExecStart=/usr/bin/env python3 -m serf_service.cli serve --state-dir /var/lib/serf/workflows
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+# vmRouter remains execution authority; Serf coordinates workflows only.
+
+[Install]
+WantedBy=multi-user.target
