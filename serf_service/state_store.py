@@ -71,7 +71,13 @@ def _save_workflow(state_dir: str | None, workflow: dict[str, Any]) -> dict[str,
     return workflow
 
 
-def create_workflow(state_dir: str | None, *, workflow_type: str, vm_id: str = "primary") -> dict[str, Any]:
+def create_workflow(
+    state_dir: str | None,
+    *,
+    workflow_type: str,
+    vm_id: str = "primary",
+    audit_dir: str | None = None,
+) -> dict[str, Any]:
     if vm_id != "primary":
         raise ValueError("vm_id must be primary")
     workflow = {
@@ -84,7 +90,15 @@ def create_workflow(state_dir: str | None, *, workflow_type: str, vm_id: str = "
         "steps": [],
     }
     saved = _save_workflow(state_dir, workflow)
-    append_audit_event(_root_state_dir(state_dir).as_posix(), event_type="serf.workflow.started", source="serf_service", trace_id=saved["workflow_id"], actor="serf", payload={"workflow_id": saved["workflow_id"], "workflow_type": workflow_type, "vm_id": vm_id})
+    append_audit_event(
+        state_dir,
+        audit_dir=audit_dir,
+        event_type="serf.workflow.started",
+        source="serf_service",
+        trace_id=saved["workflow_id"],
+        actor="serf",
+        payload={"workflow_id": saved["workflow_id"], "workflow_type": workflow_type, "vm_id": vm_id},
+    )
     return saved
 
 
@@ -124,7 +138,14 @@ def add_step(state_dir: str | None, workflow_id: str, *, step_id: str, name: str
     return _save_workflow(state_dir, workflow)
 
 
-def attach_vm_job(state_dir: str | None, workflow_id: str, step_id: str, vm_job_id: str) -> dict[str, Any]:
+def attach_vm_job(
+    state_dir: str | None,
+    workflow_id: str,
+    step_id: str,
+    vm_job_id: str,
+    *,
+    audit_dir: str | None = None,
+) -> dict[str, Any]:
     workflow = load_workflow(state_dir, workflow_id)
     for step in workflow.get("steps", []):
         if step.get("step_id") == step_id:
@@ -134,7 +155,15 @@ def attach_vm_job(state_dir: str | None, workflow_id: str, step_id: str, vm_job_
             break
     workflow["updated_at"] = _timestamp()
     _save_workflow(state_dir, workflow)
-    append_audit_event(_root_state_dir(state_dir).as_posix(), event_type="serf.step.attached_job", source="serf_service", trace_id=workflow_id, actor="serf", payload={"workflow_id": workflow_id, "step_id": step_id, "vm_job_id": vm_job_id, "vm_id": "primary"})
+    append_audit_event(
+        state_dir,
+        audit_dir=audit_dir,
+        event_type="serf.step.attached_job",
+        source="serf_service",
+        trace_id=workflow_id,
+        actor="serf",
+        payload={"workflow_id": workflow_id, "step_id": step_id, "vm_job_id": vm_job_id, "vm_id": "primary"},
+    )
     return workflow
 
 
@@ -164,6 +193,7 @@ def mark_step_terminal(
     workflow_id: str,
     step_id: str,
     *,
+    audit_dir: str | None = None,
     vm_job_id: str | None,
     state: str,
     returncode: int | None,
@@ -190,7 +220,8 @@ def mark_step_terminal(
     _save_workflow(state_dir, workflow)
 
     append_audit_event(
-        _root_state_dir(state_dir).as_posix(),
+        state_dir,
+        audit_dir=audit_dir,
         event_type=f"serf.step.{new_state}",
         source="serf_service",
         trace_id=workflow_id,
@@ -209,7 +240,16 @@ def mark_step_terminal(
     return workflow
 
 
-def append_audit_event(state_dir: str | None, *, event_type: str, source: str, trace_id: str, actor: str, payload: dict[str, Any]) -> dict[str, Any]:
+def append_audit_event(
+    state_dir: str | None,
+    *,
+    audit_dir: str | None = None,
+    event_type: str,
+    source: str,
+    trace_id: str,
+    actor: str,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
     from .audit import append_audit_event as _append
 
-    return _append(state_dir or _root_state_dir(state_dir).as_posix(), event_type=event_type, source=source, trace_id=trace_id, actor=actor, payload=payload)
+    return _append(state_dir, audit_dir=audit_dir, event_type=event_type, source=source, trace_id=trace_id, actor=actor, payload=payload)

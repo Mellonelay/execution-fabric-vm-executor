@@ -13,6 +13,11 @@ It does not replace the Job Ledger and it does not replace `vmRouter`.
 - default root state directory: `/var/lib/serf/workflows` when writable
 - fallback requires `SERF_STATE_DIR`
 - test paths may use temporary directories
+- audit writes follow the shared resolver order:
+  1. explicit `audit_dir`
+  2. `EXECUTION_AUDIT_DIR`
+  3. `SERF_STATE_DIR/audit`
+  4. `state_dir/audit` fallback for tests and explicit state-scoped calls
 
 ## Root object
 

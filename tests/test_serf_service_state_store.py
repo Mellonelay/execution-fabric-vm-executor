@@ -1,7 +1,9 @@
 import pathlib
+import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -10,6 +12,22 @@ if str(ROOT) not in sys.path:
 
 
 class SerfServiceStateStoreTests(unittest.TestCase):
+    def test_create_workflow_prefers_explicit_audit_dir_over_environment(self):
+        from execution_audit.writer import read_events
+        from serf_service.state_store import create_workflow
+
+        with tempfile.TemporaryDirectory() as state_dir, tempfile.TemporaryDirectory() as explicit_audit, tempfile.TemporaryDirectory() as env_state_dir, tempfile.TemporaryDirectory() as env_audit_dir:
+            with mock.patch.dict(
+                os.environ,
+                {"SERF_STATE_DIR": env_state_dir, "EXECUTION_AUDIT_DIR": env_audit_dir},
+                clear=True,
+            ):
+                workflow = create_workflow(state_dir, workflow_type="regression", audit_dir=explicit_audit)
+                explicit_events = read_events(audit_dir=explicit_audit)
+                self.assertTrue(explicit_events)
+                self.assertEqual(explicit_events[0]["trace_id"], workflow["workflow_id"])
+                self.assertTrue((pathlib.Path(explicit_audit) / "events.jsonl").exists())
+
     def test_workflow_lifecycle_and_primary_vm_guard(self):
         from serf_service.state_store import (
             add_step,

@@ -30,7 +30,11 @@ It exists to:
 - newline-delimited JSONL
 - append-only writer
 - configurable directory via `EXECUTION_AUDIT_DIR`
-- default to `SERF_STATE_DIR/audit` when available
+- resolution order is:
+  1. explicit `audit_dir` argument
+  2. `EXECUTION_AUDIT_DIR`
+  3. `SERF_STATE_DIR/audit`
+  4. `state_dir/audit` fallback for tests and explicit state-scoped calls
 - test-only temp directory for unit tests
 - do not require production `/var/lib` writes in unit tests
 

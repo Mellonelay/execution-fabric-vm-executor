@@ -30,6 +30,23 @@ python3 -m serf_service.cli list --state-dir /path/to/serf-state
 python3 -m serf_service.cli recover --state-dir /path/to/serf-state
 ```
 
+## Audit directory resolution
+
+Serf state and audit writes use the same resolver order:
+
+1. explicit `audit_dir`
+2. `EXECUTION_AUDIT_DIR`
+3. `SERF_STATE_DIR/audit`
+4. `state_dir/audit` fallback for tests and explicit state-scoped calls
+
+The wrapper supports a safe shadow mode:
+
+```bash
+bash serf-adapter/bin/run-three-turn-regression-with-state.sh --dry-run
+```
+
+Dry-run mode creates local Serf state and audit events without calling the live `vmRouter` regression flow.
+
 ## Detect orphans from a VM ledger export
 
 ```bash

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +9,7 @@ from typing import Any
 AUDIT_FILENAME = "events.jsonl"
 
 
-def _resolve_audit_dir(audit_dir: str | None = None) -> Path:
+def resolve_audit_dir(state_dir: str | None = None, audit_dir: str | None = None) -> Path:
     if audit_dir:
         return Path(audit_dir)
     env_dir = os.environ.get("EXECUTION_AUDIT_DIR")
@@ -19,11 +18,13 @@ def _resolve_audit_dir(audit_dir: str | None = None) -> Path:
     serf_state = os.environ.get("SERF_STATE_DIR")
     if serf_state:
         return Path(serf_state) / "audit"
-    return Path(tempfile.gettempdir()) / "execution-audit"
+    if state_dir:
+        return Path(state_dir) / "audit"
+    raise RuntimeError("EXECUTION_AUDIT_DIR or SERF_STATE_DIR is required to resolve the audit directory")
 
 
-def _audit_file(audit_dir: str | None = None) -> Path:
-    resolved = _resolve_audit_dir(audit_dir)
+def _audit_file(state_dir: str | None = None, audit_dir: str | None = None) -> Path:
+    resolved = resolve_audit_dir(state_dir=state_dir, audit_dir=audit_dir)
     resolved.mkdir(parents=True, exist_ok=True)
     return resolved / AUDIT_FILENAME
 
@@ -43,8 +44,8 @@ def _last_event_hash(path: Path) -> str | None:
     return None
 
 
-def append_event(event: dict[str, Any], audit_dir: str | None = None) -> dict[str, Any]:
-    path = _audit_file(audit_dir)
+def append_event(event: dict[str, Any], audit_dir: str | None = None, state_dir: str | None = None) -> dict[str, Any]:
+    path = _audit_file(state_dir=state_dir, audit_dir=audit_dir)
     from .events import hash_payload
 
     stored = dict(event)
@@ -58,8 +59,8 @@ def append_event(event: dict[str, Any], audit_dir: str | None = None) -> dict[st
     return stored
 
 
-def read_events(audit_dir: str | None = None) -> list[dict[str, Any]]:
-    path = _audit_file(audit_dir)
+def read_events(audit_dir: str | None = None, state_dir: str | None = None) -> list[dict[str, Any]]:
+    path = _audit_file(state_dir=state_dir, audit_dir=audit_dir)
     if not path.exists():
         return []
     events: list[dict[str, Any]] = []
